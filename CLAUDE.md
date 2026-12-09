@@ -36,6 +36,8 @@ Rscript -e "source('experiments/exp1_distances/R/distances.R')"
 
 # Run an experiment notebook
 Rscript -e "rmarkdown::render('experiments/exp1_distances/notebooks/exp1_sanity_checks.Rmd')"
+# render requires pandoc; if it is not on PATH, prefix the command with RStudio's bundled copy:
+#   RSTUDIO_PANDOC="/c/Program Files/RStudio/resources/app/bin/quarto/bin/tools" Rscript -e "rmarkdown::render(...)"
 
 # Install required packages (run once)
 Rscript -e "install.packages(c('ggplot2', 'cluster', 'MASS', 'rmarkdown'))"
@@ -196,9 +198,9 @@ K-Means values match exactly. Hierarchical is ~1% higher with FR/Euclidean order
 ### Exp 3 — Clustering Univariate Gaussians, k=3
 **Branch**: `exp3-clustering-k3`  |  Requires: exp2
 
-Same setup as exp2 but k=3. Thesis does not specify exact parameters for k=3 univariate. Chosen: (μ1,σ1)=(1,1.0), (μ2,σ2)=(2,1.5), (μ3,σ3)=(3,2.0) — varying σ makes Fisher-Rao non-trivially different from Euclidean.
+Same setup as exp2 but k=3. Two scenarios share the same code (`R/scenarios.R`, `python/scenarios.py`): `zhang_t8_2` (default) = Zhang Table 8.2 (Ch. 8.2, p. 41): (μ,σ) = (1,1), (1.5,1.5), (2,1), t=100, n=30 — replication **pending**; `ext_mu123` = own extension, NOT a Zhang replication: (1,1.0), (2,1.5), (3,2.0) — varying σ makes Fisher-Rao non-trivially different from Euclidean.
 
-**Replicated results (seed=42, 100 reps)**:
+**Results — `ext_mu123` only (own extension; seed=42, 100 reps)**:
 | Algorithm | Replicated |
 |-----------|------------|
 | K-Means + Fisher-Rao      | 0.978 ± 0.001 |
@@ -352,7 +354,7 @@ Milestones on `main`: v0.1 (exp1), v0.2 (exp2+3), v0.3 (exp4), v1.0 (exp5+6).
 |-----|--------|-------------|---------------------|-------|
 | exp1 | ✅ | ✅ | ✅ | Merged to main (v0.1) |
 | exp2 | ✅ | ✅ | ✅ | Results match Zhang Table 8.1 |
-| exp3 | ✅ | ✅ | ✅ | FR > Euclidean all conditions; params (1,1.0),(2,1.5),(3,2.0) |
+| exp3 | ✅ | ✅ | 🔲 | In revision — `zhang_t8_2` (Table 8.2) replication pending; `ext_mu123` (1,1.0),(2,1.5),(3,2.0) is an own extension |
 | exp4 | ✅ | ✅ | ✅ | Matches Zhang Table 8.3; FR advantage ~13% for HC, ~3% for KM |
 | exp5 | 🔲 | 🔲 | 🔲 | |
 | exp6 | 🔲 | 🔲 | 🔲 | |

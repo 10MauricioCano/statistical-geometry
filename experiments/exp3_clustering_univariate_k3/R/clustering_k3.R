@@ -28,8 +28,8 @@ euclidean_dist_matrix <- function(params) {
 # --- K-Means with Fisher-Rao distance ----------------------------------------
 
 kmeans_fr <- function(params, k, max_iter = 100L, n_init = 10L) {
-  # Assignment uses Fisher-Rao distance; centroid update uses arithmetic mean
-  # of (mu_hat, sigma_hat) — Fréchet mean approximation for well-separated clusters.
+  # Assignment uses Fisher-Rao distance; centroid update uses the arithmetic
+  # mean of parameters (Zhang 2017, eq. 6.5); NOT the Fréchet mean.
   # Best of n_init random restarts (lowest within-cluster sum of squared distances).
   n            <- nrow(params)
   best_labels  <- NULL
@@ -101,8 +101,13 @@ match_accuracy_k3 <- function(true_labels, pred_labels) {
 
 # --- Monte Carlo replication driver ------------------------------------------
 
-run_replications <- function(mu_list, sigma_list, k = 3L, t = 100L, n = 30L,
-                              n_rep = 100L, hclust_method = "complete") {
+# Defaults are evaluated at call time and require R/scenarios.R to be sourced.
+run_replications <- function(mu_list    = SCENARIOS[[DEFAULT_SCENARIO]]$mu_list,
+                              sigma_list = SCENARIOS[[DEFAULT_SCENARIO]]$sigma_list,
+                              k = 3L, t = 100L, n = 30L, n_rep = 100L,
+                              hclust_method = "complete", seed = 42L) {
+  stopifnot(length(mu_list) == k, length(sigma_list) == k)
+  set.seed(seed)
   results <- vector("list", n_rep)
 
   for (r in seq_len(n_rep)) {
