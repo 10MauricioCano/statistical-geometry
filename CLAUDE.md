@@ -207,19 +207,29 @@ K-Means values match exactly. Hierarchical is ~1% higher with FR/Euclidean order
 ---
 
 ### Exp 3 — Clustering Univariate Gaussians, k=3
-**Branch**: `exp3-clustering-k3`  |  Requires: exp2
+**Branch**: `exp3-replica-tabla-8-2`  |  Requires: exp2
 
-Same setup as exp2 but k=3. Two scenarios share the same code (`R/scenarios.R`, `python/scenarios.py`): `zhang_t8_2` (default) = Zhang Table 8.2 (Ch. 8.2, p. 41): (μ,σ) = (1,1), (1.5,1.5), (2,1), t=100, n=30 — replication **pending**; `ext_mu123` = own extension, NOT a Zhang replication: (1,1.0), (2,1.5), (3,2.0) — varying σ makes Fisher-Rao non-trivially different from Euclidean.
+Same setup as exp2 but k=3; t=100, n=30, 100 replications, seed 42 (argument of `run_replications`). Two scenarios share the same code (`R/scenarios.R`, `python/scenarios.py`): `zhang_t8_2` (default) = Zhang Table 8.2 (Ch. 8.2, p. 41): (μ,σ) = (1,1), (1.5,1.5), (2,1); `ext_mu123` = own extension, NOT a Zhang replication: (1,1.0), (2,1.5), (3,2.0). Zhang's reference values live in the `zhang_reference` field of `zhang_t8_2`.
 
-**Results — `ext_mu123` only (own extension; seed=42, 100 reps)**:
-| Algorithm | Replicated |
-|-----------|------------|
-| K-Means + Fisher-Rao      | 0.978 ± 0.001 |
-| K-Means + Euclidean       | 0.965 ± 0.001 |
-| Hierarchical + Fisher-Rao | 0.941 ± 0.005 |
-| Hierarchical + Euclidean  | 0.889 ± 0.012 |
+**Accuracy — `zhang_t8_2` vs Zhang Table 8.2 (seed 42, 100 reps; H6)**:
 
-Fisher-Rao > Euclidean in all conditions. Win rates (R, seed=42): K-Means 85/100, Hierarchical 58/100. Python mirrors these results within ~0.01.
+| Algorithm | Zhang (Table 8.2) | R | z_R | Python | z_Py | Within 2 SE (R / Py) |
+|-----------|-------------------|---|-----|--------|------|----------------------|
+| Hierarchical + Fisher-Rao | 0.9050 ± 0.0050 | 0.8973 ± 0.0068 | -0.91 | 0.8911 ± 0.0075 | -1.54 | yes / yes |
+| Hierarchical + Euclidean | 0.8580 ± 0.0070 | 0.8461 ± 0.0076 | -1.15 | 0.8533 ± 0.0075 | -0.45 | yes / yes |
+| K-Means + Fisher-Rao | 0.9610 ± 0.0010 | 0.9615 ± 0.0010 | +0.36 | 0.9598 ± 0.0011 | -0.81 | yes / yes |
+| K-Means + Euclidean | 0.9400 ± 0.0010 | 0.9398 ± 0.0014 | -0.13 | 0.9396 ± 0.0013 | -0.24 | yes / yes |
+
+**Paired wins — `zhang_t8_2` vs Zhang p. 42 (H5)**:
+
+| Method | Zhang (p. 42) | R wins/ties/losses | z_R | Python wins/ties/losses | z_Py |
+|--------|---------------|--------------------|-----|-------------------------|------|
+| K-Means | 98/100 | 96 / 1 / 3 | -0.83 | 96 / 2 / 2 | -0.83 |
+| Hierarchical | 70/100 | 71 / 0 / 29 | +0.16 | 68 / 2 / 30 | -0.31 |
+
+R–Python parity (M7), zhang_t8_2: max |z| = 1.15 in accuracy (K-Means + Fisher-Rao) and 0.46 in paired wins (Hierarchical); all within 2 SE. H7 diagnostic (Euclidean K-Means with `nstart = 1`, opt-in, in `results/tables/zhang_t8_2/diagnostics/`): no detectable effect in exp3, so it does not discriminate the hypothesis; tested in exp4.
+
+**Extension `ext_mu123`** (own extension, not a replication): Fisher-Rao beats Euclidean in mean accuracy for both methods in R and Python; per-replication wins/ties/losses (K-Means, Hierarchical) are in `results/tables/ext_mu123/paired_wins_{R,py}.csv` and in the exp3 README.
 
 ---
 
@@ -365,7 +375,7 @@ Milestones on `main`: v0.1 (exp1), v0.2 (exp2+3), v0.3 (exp4), v1.0 (exp5+6).
 |-----|--------|-------------|---------------------|-------|
 | exp1 | ✅ | ✅ | ✅ | Merged to main (v0.1) |
 | exp2 | ✅ | ✅ | ✅ | Results match Zhang Table 8.1 |
-| exp3 | ✅ | ✅ | 🔲 | In revision — `zhang_t8_2` (Table 8.2) replication pending; `ext_mu123` (1,1.0),(2,1.5),(3,2.0) is an own extension |
+| exp3 | ✅ | ✅ | ✅ | Matches Zhang Table 8.2 (all 4 within 2 SE, R and Python); wins vs p. 42 within 2 SE |
 | exp4 | ✅ | ✅ | ✅ | Matches Zhang Table 8.3; FR advantage ~13% for HC, ~3% for KM |
 | exp5 | 🔲 | 🔲 | 🔲 | |
 | exp6 | 🔲 | 🔲 | 🔲 | |
