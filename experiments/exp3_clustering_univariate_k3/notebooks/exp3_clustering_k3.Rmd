@@ -12,6 +12,7 @@ params:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, comment = "#>")
 source("../../exp1_distances/R/distances.R")
+source("../../common/R/reporting.R")
 source("../R/data_generation.R")
 source("../R/clustering_k3.R")
 source("../R/scenarios.R")
@@ -61,21 +62,15 @@ results <- run_replications(
 ## Accuracy table
 
 ```{r summary}
-algorithms <- c(
-  "K-Means + Fisher-Rao",
-  "K-Means + Euclidean",
-  "Hierarchical + Fisher-Rao",
-  "Hierarchical + Euclidean"
+algorithm_labels <- c(
+  "K-Means + Fisher-Rao"      = "km_fr",
+  "K-Means + Euclidean"       = "km_eu",
+  "Hierarchical + Fisher-Rao" = "hc_fr",
+  "Hierarchical + Euclidean"  = "hc_eu"
 )
-cols <- c("km_fr", "km_eu", "hc_fr", "hc_eu")
 
-summary_df <- data.frame(
-  Algorithm = algorithms,
-  Accuracy  = sapply(cols, function(col) mean(results[[col]])),
-  SE        = sapply(cols, function(col) sd(results[[col]]) / sqrt(n_rep)),
-  row.names = NULL
-)
-summary_df$Replicated <- sprintf("%.3f ± %.3f", summary_df$Accuracy, summary_df$SE)
+# Decision H4 (experiments/common): Accuracy = mean, SE = sd (n - 1) / sqrt(n_rep)
+summary_df <- summarize_accuracy(results, algorithm_labels)
 
 knitr::kable(
   summary_df[, c("Algorithm", "Replicated")],

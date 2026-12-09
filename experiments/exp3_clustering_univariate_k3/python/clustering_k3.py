@@ -19,6 +19,9 @@ from scipy.spatial.distance import pdist, squareform
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../exp1_distances/python"))
 from distances import fisher_rao_univariate  # noqa: E402
 
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../common/python"))
+from reporting import summarize_accuracy  # noqa: E402
+
 from data_generation import generate_dataset  # noqa: E402
 from scenarios import DEFAULT_SCENARIO, SCENARIOS, get_scenario  # noqa: E402
 
@@ -196,25 +199,13 @@ ALGORITHMS = {
 }
 
 
-def summarize_accuracy(results: dict[str, np.ndarray]) -> list[dict[str, object]]:
-    """Mean ± SE per algorithm; same columns as the R accuracy_summary CSV.
-
-    SE = arr.std() / sqrt(n_rep), with n_rep = number of replications run.
-    """
-    rows = []
-    for algo, col in ALGORITHMS.items():
-        arr  = results[col]
-        mean = float(arr.mean())
-        se   = float(arr.std() / arr.size**0.5)
-        rows.append({"Algorithm": algo, "Accuracy": mean, "SE": se,
-                     "Replicated": f"{mean:.3f} ± {se:.3f}"})
-    return rows
-
-
 def write_results(
-    results: dict[str, np.ndarray], summary: list[dict[str, object]], out_dir: str
+    results: dict[str, np.ndarray], summary: dict[str, list | np.ndarray], out_dir: str
 ) -> None:
-    """Write replication_results_py.csv and accuracy_summary_py.csv (full-precision floats)."""
+    """Write replication_results_py.csv and accuracy_summary_py.csv (full-precision floats).
+
+    summary: column dict from experiments/common summarize_accuracy (decision H4).
+    """
     os.makedirs(out_dir, exist_ok=True)
     cols = list(ALGORITHMS.values())
     with open(os.path.join(out_dir, "replication_results_py.csv"), "w",
@@ -227,9 +218,9 @@ def write_results(
               newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["Algorithm", "Accuracy", "SE", "Replicated"])
-        for row in summary:
-            w.writerow([row["Algorithm"], repr(row["Accuracy"]), repr(row["SE"]),
-                        row["Replicated"]])
+        for algo, acc, se, rep in zip(summary["Algorithm"], summary["Accuracy"],
+                                      summary["SE"], summary["Replicated"]):
+            w.writerow([algo, repr(float(acc)), repr(float(se)), rep])
 
 
 # --- Entry point -------------------------------------------------------------
@@ -244,12 +235,12 @@ if __name__ == "__main__":
     print(f"Scenario {args.scenario}: {scenario['description']}")
     print("Running Monte Carlo replications (k=3, t=100, n=30)…")
     results = run_replications(scenario["mu_list"], scenario["sigma_list"])
-    summary = summarize_accuracy(results)
+    summary = summarize_accuracy(results, ALGORITHMS)   # decision H4 (experiments/common)
 
     print(f"\n{'Algorithm':<30}  {'Replicated (mean ± SE)':>22}")
     print("-" * 56)
-    for row in summary:
-        print(f"{row['Algorithm']:<30}  {row['Replicated']:>22}")
+    for algo, rep in zip(summary["Algorithm"], summary["Replicated"]):
+        print(f"{algo:<30}  {rep:>22}")
 
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "..", "results", "tables", args.scenario)
