@@ -178,7 +178,9 @@ def run_replications(
         eu_dist = euclidean_dist_matrix(dat)
 
         km_fr_pred  = kmeans_fr(dat, k=k, rng=rng)
-        eu_km_pred  = KMeans(n_clusters=k, n_init=10,
+        # H7: random starts, mirroring R stats::kmeans(nstart = 10); Lloyd vs
+        # Hartigan-Wong residual difference monitored under M7.
+        eu_km_pred  = KMeans(n_clusters=k, init="random", n_init=10,
                              random_state=int(rng.integers(1_000_000))).fit_predict(pts) + 1
 
         km_fr[r] = match_accuracy_k3(true_labels, km_fr_pred)
