@@ -22,7 +22,7 @@ def generate_dataset(
     Zhang (2017) Ch.7
     """
     if rng is None:
-        rng = np.random.default_rng()
+        raise ValueError("generate_dataset: rng is required (pass a seeded np.random.Generator)")
     k = len(mu_list)
     assert len(sigma_list) == k
     assert all(s > 0 for s in sigma_list)
