@@ -52,6 +52,7 @@ Rscript -e "lintr::lint('experiments/exp1_distances/R/distances.R')"
 # Set up venv (run once, from repo root)
 python -m venv .venv
 source .venv/Scripts/activate          # Git Bash on Windows
+pip install -r requirements.txt        # Python 3.14.4; pinned numpy, scipy, scikit-learn
 pip install numpy scipy matplotlib scikit-learn jupyter
 
 # Run distance sanity checks (module has no __main__, import and call directly)
@@ -132,6 +133,16 @@ Conventions to preserve when extending this pattern (e.g. for exp5/exp6):
 - **Centroid updates use the arithmetic mean of estimated parameters**, not a true Fréchet mean — valid for well-separated clusters (Zhang Ch.7/8; Selim & Ismail 1984). Exp6's closed-form Hellinger centroid (eq. 10.12) is the one place an exact centroid formula is required instead.
 - **Cross-experiment imports use a `sys.path.insert` hack**, not a package/module install — e.g. exp3/exp4 python files insert `../../exp1_distances/python` onto `sys.path` to import `distances.py`. Follow this same relative-path pattern rather than introducing a package structure, unless asked to refactor it.
 - Bivariate distance code (exp4) inlines and vectorizes the pairwise Fisher-Rao formula (`_fr_bivariate_pair_arrays`) rather than calling `fisher_rao_bivariate` in a loop, for performance over `k*t` points — follow this vectorized-over-numpy-arrays style for any new bivariate/multivariate distance work rather than the naive nested-loop form used in exp1's reference implementation.
+
+**Shared reporting module — `experiments/common/`** (decisions H4, H5, H6). `R/reporting.R` and `python/reporting.py` hold the same pure functions (no I/O, no RNG): `summarize_accuracy` (mean, SE with n−1, H4), `compare_with_zhang` (Diff, SE_comb, z, Within_2SE vs Zhang's table, H6), `paired_wins` and `compare_wins_with_zhang` (paired FR-vs-Euclidean wins/ties, H5). Tests: `Rscript experiments/common/R/tests/test_reporting.R`, `python -I experiments/common/python/tests/test_reporting.py`.
+
+```r
+source("../../common/R/reporting.R")   # from expN_*/notebooks/
+```
+```python
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../common/python"))   # from expN_*/python/
+from reporting import summarize_accuracy, compare_with_zhang, paired_wins, compare_wins_with_zhang
+```
 
 ---
 
@@ -285,7 +296,7 @@ Ground truth      = which cluster each point came from
 ## Coding Standards
 
 ### R
-- `set.seed(42)` at top of every script generating random data
+- Seeds: in exp3 the seed is an argument of `run_replications()` (`seed = 42`, applied inside via `set.seed(seed)`); exp2 and exp4 keep `set.seed(42)` at the top of the script until their alignment PRs
 - `R/` files contain only function definitions — no side effects at top level
 - Notebooks (`.Rmd`) are the entry points that call those functions
 - `ggplot2` for all plots; save with `ggsave()` to `results/figures/`
