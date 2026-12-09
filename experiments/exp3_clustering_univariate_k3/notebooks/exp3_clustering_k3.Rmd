@@ -39,6 +39,8 @@ t     <- 100L   # distributions per cluster
 n     <- 30L    # samples per distribution
 n_rep <- 100L   # Monte Carlo replications
 seed  <- 42L
+zhang_ref     <- scenario$zhang_reference   # NULL for scenarios that are not replications
+has_zhang_ref <- !is.null(zhang_ref)
 ```
 
 Scenario **`r params$scenario`** (`r scenario$description`). True cluster
@@ -85,15 +87,55 @@ knitr::kable(
 ## Fisher-Rao vs Euclidean: win counts
 
 ```{r wins}
-km_fr_wins <- sum(results$km_fr > results$km_eu)
-hc_fr_wins <- sum(results$hc_fr > results$hc_eu)
+# Decision H5 (experiments/common): strict wins (a - b > tol), ties (|a - b| <= tol)
+win_pairs <- list("K-Means" = c("km_fr", "km_eu"), "Hierarchical" = c("hc_fr", "hc_eu"))
+wins_df <- do.call(rbind, lapply(names(win_pairs), function(m) {
+  w <- paired_wins(results[[win_pairs[[m]][1]]], results[[win_pairs[[m]][2]]])
+  data.frame(Method = m, n = w$n, fr_wins = w$fr_wins, ties = w$ties, eu_wins = w$eu_wins,
+             stringsAsFactors = FALSE)
+}))
 
-cat(sprintf("K-Means  Fisher-Rao wins: %d / %d replications\n", km_fr_wins, n_rep))
-cat(sprintf("Hierarch Fisher-Rao wins: %d / %d replications\n", hc_fr_wins, n_rep))
+knitr::kable(wins_df, caption = "Paired Fisher-Rao vs Euclidean wins and ties per replication")
 ```
 
-Expected pattern (Zhang Ch.8): K-Means Fisher-Rao wins ~98/100; Hierarchical
-Fisher-Rao wins ~70/100.
+```{r wins-expected, echo=FALSE, results="asis"}
+if (has_zhang_ref) {
+  zw <- zhang_ref$wins
+  cat(sprintf(paste0("Expected pattern (Zhang (2017), p. 42): K-Means Fisher-Rao wins ~%d/%d; ",
+                     "Hierarchical Fisher-Rao wins ~%d/%d.\n"),
+              zw$zhang_wins[zw$Method == "K-Means"],      zw$zhang_n[zw$Method == "K-Means"],
+              zw$zhang_wins[zw$Method == "Hierarchical"], zw$zhang_n[zw$Method == "Hierarchical"]))
+}
+```
+
+---
+
+## Comparison with Zhang (2017)
+
+```{r compare-zhang, eval=has_zhang_ref}
+# Decision H6 (experiments/common): Diff, SE_comb = sqrt(SE^2 + Zhang_SE^2), z, |z| <= 2
+comparison_df <- compare_with_zhang(summary_df, zhang_ref$accuracy)
+knitr::kable(comparison_df, digits = 4,
+             caption = "Replicated accuracy vs Zhang (2017), Table 8.2, p. 41")
+
+# Decision H5 (experiments/common): win rate vs Zhang (2017), p. 42
+wins_zhang_df <- do.call(rbind, lapply(seq_len(nrow(wins_df)), function(i) {
+  m  <- wins_df$Method[i]
+  zr <- zhang_ref$wins[zhang_ref$wins$Method == m, ]
+  cw <- compare_wins_with_zhang(wins_df$fr_wins[i], wins_df$n[i], zr$zhang_wins, zr$zhang_n)
+  data.frame(Method = m, fr_wins = wins_df$fr_wins[i], n = wins_df$n[i],
+             zhang_wins = zr$zhang_wins, zhang_n = zr$zhang_n,
+             p = cw$p, p_Z = cw$p_Z, Diff = cw$Diff, SE_comb = cw$SE_comb, z = cw$z,
+             Within_2SE = cw$Within_2SE, stringsAsFactors = FALSE)
+}))
+knitr::kable(wins_zhang_df, digits = 4,
+             caption = "Fisher-Rao win rate vs Zhang (2017), p. 42")
+```
+
+```{r no-zhang-ref, echo=FALSE, results="asis", eval=!has_zhang_ref}
+cat(sprintf("Scenario `%s` has no Zhang reference (not a replication); no comparison is made.\n",
+            params$scenario))
+```
 
 ---
 
@@ -104,5 +146,10 @@ out_dir <- file.path("../results/tables", params$scenario)
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 write.csv(results,    file.path(out_dir, "replication_results_R.csv"), row.names = FALSE)
 write.csv(summary_df, file.path(out_dir, "accuracy_summary_R.csv"),    row.names = FALSE)
+write.csv(wins_df,    file.path(out_dir, "paired_wins_R.csv"),         row.names = FALSE)
+if (has_zhang_ref) {
+  write.csv(comparison_df, file.path(out_dir, "comparison_zhang_R.csv"), row.names = FALSE)
+  write.csv(wins_zhang_df, file.path(out_dir, "wins_zhang_R.csv"),       row.names = FALSE)
+}
 cat(sprintf("Results written to results/tables/%s/\n", params$scenario))
 ```

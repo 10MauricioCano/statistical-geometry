@@ -12,12 +12,28 @@ SCENARIOS: dict[str, dict] = {
         "mu_list":     (1.0, 1.5, 2.0),
         "sigma_list":  (1.0, 1.5, 1.0),
         "description": "Zhang (2017) Table 8.2 replication",
+        "zhang_reference": {
+            # Zhang 2017, Table 8.2, p. 41 — accuracy (mean, SE) over 100 replications.
+            "accuracy": {
+                "Algorithm": ("Hierarchical + Fisher-Rao", "Hierarchical + Euclidean",
+                              "K-Means + Fisher-Rao", "K-Means + Euclidean"),
+                "Zhang_Accuracy": (0.905, 0.858, 0.961, 0.940),
+                "Zhang_SE": (0.005, 0.007, 0.001, 0.001),
+            },
+            # Zhang 2017, p. 42 — paired wins of Fisher-Rao over Euclidean, out of 100.
+            "wins": {
+                "Method": ("Hierarchical", "K-Means"),
+                "zhang_wins": (70, 98),
+                "zhang_n": (100, 100),
+            },
+        },
     },
     # Own extension — NOT a replication of Zhang.
     "ext_mu123": {
         "mu_list":     (1.0, 2.0, 3.0),
         "sigma_list":  (1.0, 1.5, 2.0),
         "description": "own extension, not a replication of Zhang (2017)",
+        "zhang_reference": None,  # not a replication: no Zhang values to compare against
     },
 }
 

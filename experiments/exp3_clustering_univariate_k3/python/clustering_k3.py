@@ -20,7 +20,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../exp1_distances
 from distances import fisher_rao_univariate  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../common/python"))
-from reporting import summarize_accuracy  # noqa: E402
+from reporting import (  # noqa: E402
+    compare_wins_with_zhang,
+    compare_with_zhang,
+    paired_wins,
+    summarize_accuracy,
+)
 
 from data_generation import generate_dataset  # noqa: E402
 from scenarios import DEFAULT_SCENARIO, SCENARIOS, get_scenario  # noqa: E402
@@ -201,6 +206,71 @@ ALGORITHMS = {
 }
 
 
+# Paired FR-vs-Euclidean comparisons: Method -> (Fisher-Rao column, Euclidean column)
+WIN_PAIRS = {
+    "K-Means":      ("km_fr", "km_eu"),
+    "Hierarchical": ("hc_fr", "hc_eu"),
+}
+
+
+def paired_wins_table(results: dict[str, np.ndarray]) -> dict[str, list]:
+    """Strict wins and ties per method (decision H5, experiments/common paired_wins).
+
+    Returns columns Method, n, fr_wins, ties, eu_wins (same as paired_wins_R.csv).
+    """
+    table: dict[str, list] = {"Method": [], "n": [], "fr_wins": [], "ties": [], "eu_wins": []}
+    for method, (fr_col, eu_col) in WIN_PAIRS.items():
+        w = paired_wins(results[fr_col], results[eu_col])
+        table["Method"].append(method)
+        for key in ("n", "fr_wins", "ties", "eu_wins"):
+            table[key].append(w[key])
+    return table
+
+
+def wins_vs_zhang_table(
+    wins: dict[str, list], zhang_wins: dict[str, Sequence]
+) -> dict[str, list]:
+    """FR win rate vs Zhang (2017), p. 42 (decision H5, compare_wins_with_zhang).
+
+    Returns columns Method, fr_wins, n, zhang_wins, zhang_n, p, p_Z, Diff, SE_comb, z,
+    Within_2SE (same as wins_zhang_R.csv).
+    """
+    cols = ["Method", "fr_wins", "n", "zhang_wins", "zhang_n",
+            "p", "p_Z", "Diff", "SE_comb", "z", "Within_2SE"]
+    table: dict[str, list] = {c: [] for c in cols}
+    zhang_methods = list(zhang_wins["Method"])
+    for method, fr_wins, n in zip(wins["Method"], wins["fr_wins"], wins["n"]):
+        j = zhang_methods.index(method)
+        z_wins, z_n = zhang_wins["zhang_wins"][j], zhang_wins["zhang_n"][j]
+        cw = compare_wins_with_zhang(fr_wins, n, z_wins, z_n)
+        row = {"Method": method, "fr_wins": fr_wins, "n": n,
+               "zhang_wins": z_wins, "zhang_n": z_n, **cw}
+        for c in cols:
+            table[c].append(row[c])
+    return table
+
+
+def _csv_cell(value: object) -> str:
+    """Format one CSV cell: bools as TRUE/FALSE (as R writes them), floats with repr."""
+    if isinstance(value, (bool, np.bool_)):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, np.integer)):
+        return str(int(value))
+    if isinstance(value, (float, np.floating)):
+        return repr(float(value))
+    return str(value)
+
+
+def write_table(table: dict[str, Sequence], path: str) -> None:
+    """Write a column-oriented table (str -> column) to CSV."""
+    cols = list(table)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(cols)
+        for i in range(len(table[cols[0]])):
+            w.writerow([_csv_cell(table[c][i]) for c in cols])
+
+
 def write_results(
     results: dict[str, np.ndarray], summary: dict[str, list | np.ndarray], out_dir: str
 ) -> None:
@@ -238,13 +308,27 @@ if __name__ == "__main__":
     print("Running Monte Carlo replications (k=3, t=100, n=30)…")
     results = run_replications(scenario["mu_list"], scenario["sigma_list"])
     summary = summarize_accuracy(results, ALGORITHMS)   # decision H4 (experiments/common)
+    wins    = paired_wins_table(results)                 # decision H5 (experiments/common)
+    zhang_ref = scenario["zhang_reference"]              # None: not a replication
 
     print(f"\n{'Algorithm':<30}  {'Replicated (mean ± SE)':>22}")
     print("-" * 56)
     for algo, rep in zip(summary["Algorithm"], summary["Replicated"]):
         print(f"{algo:<30}  {rep:>22}")
 
+    print(f"\n{'Method':<14} {'n':>4} {'fr_wins':>8} {'ties':>5} {'eu_wins':>8}")
+    for i, method in enumerate(wins["Method"]):
+        print(f"{method:<14} {wins['n'][i]:>4} {wins['fr_wins'][i]:>8} "
+              f"{wins['ties'][i]:>5} {wins['eu_wins'][i]:>8}")
+
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "..", "results", "tables", args.scenario)
     write_results(results, summary, out_dir)
+    write_table(wins, os.path.join(out_dir, "paired_wins_py.csv"))
+    if zhang_ref is not None:
+        # Decision H6: accuracy vs Zhang (2017) Table 8.2, p. 41; H5: wins vs p. 42
+        write_table(compare_with_zhang(summary, zhang_ref["accuracy"]),
+                    os.path.join(out_dir, "comparison_zhang_py.csv"))
+        write_table(wins_vs_zhang_table(wins, zhang_ref["wins"]),
+                    os.path.join(out_dir, "wins_zhang_py.csv"))
     print(f"\nResults written to results/tables/{args.scenario}/")
