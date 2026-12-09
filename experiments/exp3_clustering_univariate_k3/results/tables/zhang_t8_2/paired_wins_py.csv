@@ -1,0 +1,3 @@
+Method,n,fr_wins,ties,eu_wins
+K-Means,100,96,2,2
+Hierarchical,100,68,2,30
