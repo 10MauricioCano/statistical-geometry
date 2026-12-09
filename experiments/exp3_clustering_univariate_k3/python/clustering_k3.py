@@ -157,20 +157,27 @@ def run_replications(
     n_rep: int = 100,
     hclust_method: str = "complete",
     seed: int = 42,
+    km_eu_nstart_diag: int | None = None,
 ) -> dict[str, np.ndarray]:
     """Run n_rep Monte Carlo replications; return dict of accuracy arrays.
 
     Defaults are the zhang_t8_2 scenario (Zhang 2017, Table 8.2).
+    km_eu_nstart_diag (default None = off): H7 diagnostic; adds key "km_eu_diag".
     """
     if not (len(mu_list) == len(sigma_list) == k):
         raise ValueError(
             f"len(mu_list)={len(mu_list)}, len(sigma_list)={len(sigma_list)} must both equal k={k}"
         )
+    if km_eu_nstart_diag is not None and km_eu_nstart_diag < 1:
+        raise ValueError("km_eu_nstart_diag must be None or >= 1")
     rng     = np.random.default_rng(seed)
     km_fr   = np.empty(n_rep)
     km_eu   = np.empty(n_rep)
     hc_fr   = np.empty(n_rep)
     hc_eu   = np.empty(n_rep)
+    # H7 diagnostic RNG: separate stream, so the main rng sequence is untouched.
+    diag_rng   = np.random.default_rng([seed, 7]) if km_eu_nstart_diag is not None else None
+    km_eu_diag = np.empty(n_rep) if km_eu_nstart_diag is not None else None
 
     from sklearn.cluster import KMeans  # noqa: PLC0415
 
@@ -188,12 +195,23 @@ def run_replications(
         eu_km_pred  = KMeans(n_clusters=k, init="random", n_init=10,
                              random_state=int(rng.integers(1_000_000))).fit_predict(pts) + 1
 
+        # H7 diagnostic: tests the hypothesis that Zhang used R's default nstart = 1;
+        # never replaces the baseline (nstart = 10). Same pts; RNG from diag_rng only.
+        if km_eu_nstart_diag is not None:
+            diag_pred = KMeans(n_clusters=k, init="random", n_init=km_eu_nstart_diag,
+                               random_state=int(diag_rng.integers(1_000_000))
+                               ).fit_predict(pts) + 1
+            km_eu_diag[r] = match_accuracy_k3(true_labels, diag_pred)
+
         km_fr[r] = match_accuracy_k3(true_labels, km_fr_pred)
         km_eu[r] = match_accuracy_k3(true_labels, eu_km_pred)
         hc_fr[r] = match_accuracy_k3(true_labels, hclust_custom(fr_dist, k=k, method=hclust_method))
         hc_eu[r] = match_accuracy_k3(true_labels, hclust_custom(eu_dist, k=k, method=hclust_method))
 
-    return {"km_fr": km_fr, "km_eu": km_eu, "hc_fr": hc_fr, "hc_eu": hc_eu}
+    out = {"km_fr": km_fr, "km_eu": km_eu, "hc_fr": hc_fr, "hc_eu": hc_eu}
+    if km_eu_diag is not None:
+        out["km_eu_diag"] = km_eu_diag
+    return out
 
 
 # --- Summary and output ------------------------------------------------------
@@ -261,14 +279,55 @@ def _csv_cell(value: object) -> str:
     return str(value)
 
 
-def write_table(table: dict[str, Sequence], path: str) -> None:
-    """Write a column-oriented table (str -> column) to CSV."""
+def write_table(table: dict[str, Sequence], path: str, comment: str | None = None) -> None:
+    """Write a column-oriented table (str -> column) to CSV; optional '# comment' first line."""
     cols = list(table)
     with open(path, "w", newline="", encoding="utf-8") as fh:
+        if comment is not None:
+            fh.write(f"# {comment}\r\n")
         w = csv.writer(fh)
         w.writerow(cols)
         for i in range(len(table[cols[0]])):
             w.writerow([_csv_cell(table[c][i]) for c in cols])
+
+
+H7_COMMENT = "DIAGNOSTIC (H7) — not the baseline"
+
+
+def h7_diagnostic_tables(
+    results: dict[str, np.ndarray], n_diag: int, zhang_ref: dict | None
+) -> dict[str, dict[str, list | np.ndarray]]:
+    """H7 diagnostic tables (baseline nstart 10 vs diagnostic nstart n_diag).
+
+    H7 diagnostic: tests the hypothesis that Zhang used R's default nstart = 1;
+    never replaces the baseline (nstart = 10). Uses experiments/common only:
+    summarize_accuracy (H4), compare_with_zhang (H6), paired_wins (H5).
+    """
+    lbl_base = "K-Means + Euclidean (baseline, nstart 10)"
+    lbl_diag = f"K-Means + Euclidean (diagnostic, nstart {n_diag})"
+    diag_results = {
+        "km_eu": results["km_eu"],
+        "km_eu_diag": results["km_eu_diag"],
+        "diff": results["km_eu_diag"] - results["km_eu"],
+    }
+    summary = summarize_accuracy(diag_results, {
+        lbl_base: "km_eu",
+        lbl_diag: "km_eu_diag",
+        "Paired difference (diag - baseline)": "diff",
+    })
+    tables: dict[str, dict[str, list | np.ndarray]] = {"summary": summary}
+    if zhang_ref is not None:
+        acc = zhang_ref["accuracy"]
+        j = list(acc["Algorithm"]).index("K-Means + Euclidean")
+        tables["vs_zhang"] = compare_with_zhang(summary, {
+            "Algorithm": [lbl_base, lbl_diag],
+            "Zhang_Accuracy": [acc["Zhang_Accuracy"][j]] * 2,
+            "Zhang_SE": [acc["Zhang_SE"][j]] * 2,
+        })
+    pw = paired_wins(results["km_eu"], results["km_eu_diag"])
+    tables["paired"] = {"n": [pw["n"]], "baseline_better": [pw["fr_wins"]],
+                        "ties": [pw["ties"]], "diag_better": [pw["eu_wins"]]}
+    return tables
 
 
 def write_results(
@@ -301,12 +360,15 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Exp 3: clustering univariate Gaussians, k=3")
     parser.add_argument("--scenario", default=DEFAULT_SCENARIO, choices=list(SCENARIOS))
+    parser.add_argument("--diag-km-eu-nstart", type=int, default=None, metavar="N",
+                        help="H7 diagnostic (opt-in): Euclidean k-means with N random starts")
     args     = parser.parse_args()
     scenario = get_scenario(args.scenario)
 
     print(f"Scenario {args.scenario}: {scenario['description']}")
     print("Running Monte Carlo replications (k=3, t=100, n=30)…")
-    results = run_replications(scenario["mu_list"], scenario["sigma_list"])
+    results = run_replications(scenario["mu_list"], scenario["sigma_list"],
+                               km_eu_nstart_diag=args.diag_km_eu_nstart)
     summary = summarize_accuracy(results, ALGORITHMS)   # decision H4 (experiments/common)
     wins    = paired_wins_table(results)                 # decision H5 (experiments/common)
     zhang_ref = scenario["zhang_reference"]              # None: not a replication
@@ -332,3 +394,16 @@ if __name__ == "__main__":
         write_table(wins_vs_zhang_table(wins, zhang_ref["wins"]),
                     os.path.join(out_dir, "wins_zhang_py.csv"))
     print(f"\nResults written to results/tables/{args.scenario}/")
+
+    if args.diag_km_eu_nstart is not None:
+        n_diag   = args.diag_km_eu_nstart
+        diag_dir = os.path.join(out_dir, "diagnostics")
+        os.makedirs(diag_dir, exist_ok=True)
+        tables = h7_diagnostic_tables(results, n_diag, zhang_ref)
+        names = {"summary": f"h7_km_eu_nstart{n_diag}_py.csv",
+                 "vs_zhang": f"h7_km_eu_nstart{n_diag}_vs_zhang_py.csv",
+                 "paired": f"h7_km_eu_nstart{n_diag}_paired_py.csv"}
+        print(f"\n{H7_COMMENT}")
+        for key, table in tables.items():
+            write_table(table, os.path.join(diag_dir, names[key]), comment=H7_COMMENT)
+            print(f"  wrote diagnostics/{names[key]}")

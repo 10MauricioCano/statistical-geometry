@@ -7,6 +7,7 @@ output:
     theme: flatly
 params:
   scenario: "zhang_t8_2"
+  diag_km_eu_nstart: null   # H7 diagnostic (opt-in); e.g. 1 to test R's default nstart
 ---
 
 ```{r setup, include=FALSE}
@@ -55,7 +56,8 @@ Each replication generates $k \times t = `r k * t`$ estimated parameter pairs.
 ```{r run, cache=FALSE}
 results <- run_replications(
   mu_list, sigma_list,
-  k = k, t = t, n = n, n_rep = n_rep, seed = seed
+  k = k, t = t, n = n, n_rep = n_rep, seed = seed,
+  km_eu_nstart_diag = params$diag_km_eu_nstart   # NULL = off (baseline only)
 )
 ```
 
@@ -144,7 +146,9 @@ cat(sprintf("Scenario `%s` has no Zhang reference (not a replication); no compar
 ```{r save}
 out_dir <- file.path("../results/tables", params$scenario)
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-write.csv(results,    file.path(out_dir, "replication_results_R.csv"), row.names = FALSE)
+baseline_cols <- setdiff(names(results), "km_eu_diag")   # diagnostic column never in baseline CSV
+write.csv(results[, baseline_cols], file.path(out_dir, "replication_results_R.csv"),
+          row.names = FALSE)
 write.csv(summary_df, file.path(out_dir, "accuracy_summary_R.csv"),    row.names = FALSE)
 write.csv(wins_df,    file.path(out_dir, "paired_wins_R.csv"),         row.names = FALSE)
 if (has_zhang_ref) {
@@ -152,4 +156,48 @@ if (has_zhang_ref) {
   write.csv(wins_zhang_df, file.path(out_dir, "wins_zhang_R.csv"),       row.names = FALSE)
 }
 cat(sprintf("Results written to results/tables/%s/\n", params$scenario))
+```
+
+```{r h7-diagnostic, eval=!is.null(params$diag_km_eu_nstart)}
+# H7 diagnostic: tests the hypothesis that Zhang used R's default nstart = 1;
+# never replaces the baseline (nstart = 10). Written only to diagnostics/.
+n_diag   <- params$diag_km_eu_nstart
+diag_dir <- file.path(out_dir, "diagnostics")
+dir.create(diag_dir, recursive = TRUE, showWarnings = FALSE)
+lbl_base <- "K-Means + Euclidean (baseline, nstart 10)"
+lbl_diag <- sprintf("K-Means + Euclidean (diagnostic, nstart %d)", as.integer(n_diag))
+
+write_diag_csv <- function(df, name) {
+  con <- file(file.path(diag_dir, name), "w", encoding = "UTF-8")
+  on.exit(close(con))
+  writeLines("# DIAGNOSTIC (H7) — not the baseline", con)
+  write.csv(df, con, row.names = FALSE)
+}
+
+diag_results <- data.frame(km_eu      = results$km_eu,
+                           km_eu_diag = results$km_eu_diag,
+                           diff       = results$km_eu_diag - results$km_eu)
+diag_labels <- setNames(c("km_eu", "km_eu_diag", "diff"),
+                        c(lbl_base, lbl_diag, "Paired difference (diag - baseline)"))
+h7_summary <- summarize_accuracy(diag_results, diag_labels)        # H4
+knitr::kable(h7_summary, digits = 4, caption = "DIAGNOSTIC (H7) — not the baseline")
+write_diag_csv(h7_summary, sprintf("h7_km_eu_nstart%d_R.csv", as.integer(n_diag)))
+
+if (has_zhang_ref) {
+  zr_eu <- zhang_ref$accuracy[zhang_ref$accuracy$Algorithm == "K-Means + Euclidean", ]
+  h7_zhang <- data.frame(Algorithm      = c(lbl_base, lbl_diag),
+                         Zhang_Accuracy = zr_eu$Zhang_Accuracy,
+                         Zhang_SE       = zr_eu$Zhang_SE,
+                         stringsAsFactors = FALSE)
+  h7_vs_zhang <- compare_with_zhang(h7_summary, h7_zhang)          # H6
+  knitr::kable(h7_vs_zhang, digits = 4,
+               caption = "DIAGNOSTIC (H7) vs Zhang (2017), Table 8.2, p. 41 — not the baseline")
+  write_diag_csv(h7_vs_zhang, sprintf("h7_km_eu_nstart%d_vs_zhang_R.csv", as.integer(n_diag)))
+}
+
+pw <- paired_wins(results$km_eu, results$km_eu_diag)                # H5
+h7_paired <- data.frame(n = pw$n, baseline_better = pw$fr_wins, ties = pw$ties,
+                        diag_better = pw$eu_wins)
+knitr::kable(h7_paired, caption = "DIAGNOSTIC (H7) paired: baseline vs diagnostic")
+write_diag_csv(h7_paired, sprintf("h7_km_eu_nstart%d_paired_R.csv", as.integer(n_diag)))
 ```
