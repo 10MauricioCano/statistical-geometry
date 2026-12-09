@@ -5,8 +5,11 @@
 # Reference: Zhang (2017) Ch.8; Selim & Ismail (1984)
 # ============================================================
 
+import argparse
+import csv
 import os
 import sys
+from collections.abc import Sequence
 from itertools import permutations
 
 import numpy as np
@@ -17,6 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../exp1_distances
 from distances import fisher_rao_univariate  # noqa: E402
 
 from data_generation import generate_dataset  # noqa: E402
+from scenarios import DEFAULT_SCENARIO, SCENARIOS, get_scenario  # noqa: E402
 
 
 # --- Distance matrices -------------------------------------------------------
@@ -52,8 +56,8 @@ def kmeans_fr(
 ) -> np.ndarray:
     """K-Means using Fisher-Rao distance for assignment.
 
-    Centroid update: arithmetic mean of (mu_hat, sigma_hat) — Fréchet mean
-    approximation for well-separated clusters. Zhang (2017) Ch.8; Selim (1984).
+    Centroid update: arithmetic mean of parameters (Zhang 2017, eq. 6.5);
+    NOT the Fréchet mean. Selim (1984).
     Returns 1-indexed integer array of cluster labels (matches R convention).
     """
     if rng is None:
@@ -131,8 +135,8 @@ def match_accuracy_k3(true_labels: np.ndarray, pred_labels: np.ndarray) -> float
 # --- Monte Carlo replication driver ------------------------------------------
 
 def run_replications(
-    mu_list: list[float],
-    sigma_list: list[float],
+    mu_list: Sequence[float] = SCENARIOS[DEFAULT_SCENARIO]["mu_list"],
+    sigma_list: Sequence[float] = SCENARIOS[DEFAULT_SCENARIO]["sigma_list"],
     k: int = 3,
     t: int = 100,
     n: int = 30,
@@ -140,7 +144,14 @@ def run_replications(
     hclust_method: str = "complete",
     seed: int = 42,
 ) -> dict[str, np.ndarray]:
-    """Run n_rep Monte Carlo replications; return dict of accuracy arrays."""
+    """Run n_rep Monte Carlo replications; return dict of accuracy arrays.
+
+    Defaults are the zhang_t8_2 scenario (Zhang 2017, Table 8.2).
+    """
+    if not (len(mu_list) == len(sigma_list) == k):
+        raise ValueError(
+            f"len(mu_list)={len(mu_list)}, len(sigma_list)={len(sigma_list)} must both equal k={k}"
+        )
     rng     = np.random.default_rng(seed)
     km_fr   = np.empty(n_rep)
     km_eu   = np.empty(n_rep)
@@ -169,25 +180,72 @@ def run_replications(
     return {"km_fr": km_fr, "km_eu": km_eu, "hc_fr": hc_fr, "hc_eu": hc_eu}
 
 
+# --- Summary and output ------------------------------------------------------
+
+ALGORITHMS = {
+    "K-Means + Fisher-Rao":      "km_fr",
+    "K-Means + Euclidean":        "km_eu",
+    "Hierarchical + Fisher-Rao":  "hc_fr",
+    "Hierarchical + Euclidean":   "hc_eu",
+}
+
+
+def summarize_accuracy(results: dict[str, np.ndarray]) -> list[dict[str, object]]:
+    """Mean ± SE per algorithm; same columns as the R accuracy_summary CSV.
+
+    SE = arr.std() / sqrt(n_rep), with n_rep = number of replications run.
+    """
+    rows = []
+    for algo, col in ALGORITHMS.items():
+        arr  = results[col]
+        mean = float(arr.mean())
+        se   = float(arr.std() / arr.size**0.5)
+        rows.append({"Algorithm": algo, "Accuracy": mean, "SE": se,
+                     "Replicated": f"{mean:.3f} ± {se:.3f}"})
+    return rows
+
+
+def write_results(
+    results: dict[str, np.ndarray], summary: list[dict[str, object]], out_dir: str
+) -> None:
+    """Write replication_results_py.csv and accuracy_summary_py.csv (full-precision floats)."""
+    os.makedirs(out_dir, exist_ok=True)
+    cols = list(ALGORITHMS.values())
+    with open(os.path.join(out_dir, "replication_results_py.csv"), "w",
+              newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["replication", *cols])
+        for r in range(results[cols[0]].size):
+            w.writerow([r + 1, *(repr(float(results[c][r])) for c in cols)])
+    with open(os.path.join(out_dir, "accuracy_summary_py.csv"), "w",
+              newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["Algorithm", "Accuracy", "SE", "Replicated"])
+        for row in summary:
+            w.writerow([row["Algorithm"], repr(row["Accuracy"]), repr(row["SE"]),
+                        row["Replicated"]])
+
+
 # --- Entry point -------------------------------------------------------------
 
 if __name__ == "__main__":
-    mu_list    = [1.0, 2.0, 3.0]
-    sigma_list = [1.0, 1.5, 2.0]
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Exp 3: clustering univariate Gaussians, k=3")
+    parser.add_argument("--scenario", default=DEFAULT_SCENARIO, choices=list(SCENARIOS))
+    args     = parser.parse_args()
+    scenario = get_scenario(args.scenario)
 
-    print("Running 100 Monte Carlo replications (k=3, t=100, n=30)…")
-    results = run_replications(mu_list, sigma_list)
-    n_rep   = 100
+    print(f"Scenario {args.scenario}: {scenario['description']}")
+    print("Running Monte Carlo replications (k=3, t=100, n=30)…")
+    results = run_replications(scenario["mu_list"], scenario["sigma_list"])
+    summary = summarize_accuracy(results)
 
     print(f"\n{'Algorithm':<30}  {'Replicated (mean ± SE)':>22}")
     print("-" * 56)
-    labels_map = {
-        "K-Means + Fisher-Rao":      "km_fr",
-        "K-Means + Euclidean":        "km_eu",
-        "Hierarchical + Fisher-Rao":  "hc_fr",
-        "Hierarchical + Euclidean":   "hc_eu",
-    }
-    for algo, col in labels_map.items():
-        arr = results[col]
-        rep = f"{arr.mean():.3f} ± {arr.std() / n_rep**0.5:.3f}"
-        print(f"{algo:<30}  {rep:>22}")
+    for row in summary:
+        print(f"{row['Algorithm']:<30}  {row['Replicated']:>22}")
+
+    out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "..", "results", "tables", args.scenario)
+    write_results(results, summary, out_dir)
+    print(f"\nResults written to results/tables/{args.scenario}/")

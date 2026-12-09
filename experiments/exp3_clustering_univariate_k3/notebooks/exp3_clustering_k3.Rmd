@@ -5,50 +5,54 @@ output:
     toc: true
     toc_float: true
     theme: flatly
+params:
+  scenario: "zhang_t8_2"
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, comment = "#>")
-set.seed(42)
 source("../../exp1_distances/R/distances.R")
 source("../R/data_generation.R")
 source("../R/clustering_k3.R")
+source("../R/scenarios.R")
 dir.create("../results/tables",  recursive = TRUE, showWarnings = FALSE)
 dir.create("../results/figures", recursive = TRUE, showWarnings = FALSE)
 ```
 
-Extends Zhang (2017) Ch.8 to k=3 univariate Gaussian clusters. The thesis does
-not provide exact k=3 univariate parameters, so three well-separated distributions
-are chosen with varying spread to expose Fisher-Rao's advantage over Euclidean
-distance. Each algorithm is evaluated over 100 Monte Carlo replications.
+Zhang (2017, Ch. 8.2, p. 41, Table 8.2) fixes the k=3 univariate setting:
+$(\mu, \sigma) = (1, 1), (1.5, 1.5), (2, 1)$, with $t = 100$ distributions per
+cluster and $n = 30$ samples per distribution (scenario `zhang_t8_2`). Scenario
+`ext_mu123`, $(1, 1.0), (2, 1.5), (3, 2.0)$, is our own extension and is not a
+replication of Zhang. Each algorithm is evaluated over 100 Monte Carlo replications.
 
 ---
 
 ## Parameters
 
 ```{r params}
-mu_list    <- list(1, 2, 3)
-sigma_list <- list(1.0, 1.5, 2.0)
+scenario   <- get_scenario(params$scenario)
+mu_list    <- scenario$mu_list
+sigma_list <- scenario$sigma_list
 k     <- 3L
 t     <- 100L   # distributions per cluster
 n     <- 30L    # samples per distribution
 n_rep <- 100L   # Monte Carlo replications
+seed  <- 42L
 ```
 
-True cluster parameters: $(\mu_1, \sigma_1) = (1, 1.0)$,
-$(\mu_2, \sigma_2) = (2, 1.5)$, $(\mu_3, \sigma_3) = (3, 2.0)$.
-Each replication generates $k \times t = 300$ estimated parameter pairs.
-Varying $\sigma$ values make the Fisher-Rao metric non-trivially different
-from Euclidean.
+Scenario **`r params$scenario`** (`r scenario$description`). True cluster
+parameters:
+`r paste(sprintf("$(\\mu_%d, \\sigma_%d) = (%g, %g)$", seq_along(mu_list), seq_along(mu_list), unlist(mu_list), unlist(sigma_list)), collapse = ", ")`.
+Each replication generates $k \times t = `r k * t`$ estimated parameter pairs.
 
 ---
 
 ## Monte Carlo replications
 
-```{r run, cache=TRUE}
+```{r run, cache=FALSE}
 results <- run_replications(
   mu_list, sigma_list,
-  k = k, t = t, n = n, n_rep = n_rep
+  k = k, t = t, n = n, n_rep = n_rep, seed = seed
 )
 ```
 
@@ -76,7 +80,8 @@ summary_df$Replicated <- sprintf("%.3f ± %.3f", summary_df$Accuracy, summary_df
 knitr::kable(
   summary_df[, c("Algorithm", "Replicated")],
   col.names = c("Algorithm", "Accuracy (mean ± SE)"),
-  caption   = "Clustering accuracy over 100 Monte Carlo replications (k=3)"
+  caption   = sprintf("Clustering accuracy over %d Monte Carlo replications (k=3, scenario %s)",
+                      n_rep, params$scenario)
 )
 ```
 
@@ -100,7 +105,9 @@ Fisher-Rao wins ~70/100.
 ## Save results
 
 ```{r save}
-write.csv(results,    "../results/tables/replication_results.csv", row.names = FALSE)
-write.csv(summary_df, "../results/tables/accuracy_summary.csv",    row.names = FALSE)
-cat("Results written to results/tables/\n")
+out_dir <- file.path("../results/tables", params$scenario)
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+write.csv(results,    file.path(out_dir, "replication_results_R.csv"), row.names = FALSE)
+write.csv(summary_df, file.path(out_dir, "accuracy_summary_R.csv"),    row.names = FALSE)
+cat(sprintf("Results written to results/tables/%s/\n", params$scenario))
 ```
