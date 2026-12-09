@@ -102,11 +102,14 @@ match_accuracy_k3 <- function(true_labels, pred_labels) {
 # --- Monte Carlo replication driver ------------------------------------------
 
 # Defaults are evaluated at call time and require R/scenarios.R to be sourced.
+# km_eu_nstart_diag (default NULL = off): H7 diagnostic, see below.
 run_replications <- function(mu_list    = SCENARIOS[[DEFAULT_SCENARIO]]$mu_list,
                               sigma_list = SCENARIOS[[DEFAULT_SCENARIO]]$sigma_list,
                               k = 3L, t = 100L, n = 30L, n_rep = 100L,
-                              hclust_method = "complete", seed = 42L) {
-  stopifnot(length(mu_list) == k, length(sigma_list) == k)
+                              hclust_method = "complete", seed = 42L,
+                              km_eu_nstart_diag = NULL) {
+  stopifnot(length(mu_list) == k, length(sigma_list) == k,
+            is.null(km_eu_nstart_diag) || km_eu_nstart_diag >= 1)
   set.seed(seed)
   results <- vector("list", n_rep)
 
@@ -120,6 +123,16 @@ run_replications <- function(mu_list    = SCENARIOS[[DEFAULT_SCENARIO]]$mu_list,
     km_fr <- kmeans_fr(dat, k = k)
     km_eu <- kmeans(dat[, c("mu_hat", "sigma_hat")], centers = k,
                     nstart = 10L)$cluster
+
+    # H7 diagnostic: tests the hypothesis that Zhang used R's default nstart = 1;
+    # never replaces the baseline (nstart = 10). Same data; the RNG state is saved
+    # and restored so the baseline random sequence is unchanged.
+    if (!is.null(km_eu_nstart_diag)) {
+      saved_seed <- get(".Random.seed", envir = .GlobalEnv)
+      km_eu_diag <- kmeans(dat[, c("mu_hat", "sigma_hat")], centers = k,
+                           nstart = km_eu_nstart_diag)$cluster
+      assign(".Random.seed", saved_seed, envir = .GlobalEnv)
+    }
     hc_fr <- hclust_custom(fr_dist, k = k, method = hclust_method)
     hc_eu <- hclust_custom(eu_dist, k = k, method = hclust_method)
 
@@ -130,6 +143,9 @@ run_replications <- function(mu_list    = SCENARIOS[[DEFAULT_SCENARIO]]$mu_list,
       hc_fr       = match_accuracy_k3(true_labels, hc_fr),
       hc_eu       = match_accuracy_k3(true_labels, hc_eu)
     )
+    if (!is.null(km_eu_nstart_diag)) {
+      results[[r]]$km_eu_diag <- match_accuracy_k3(true_labels, km_eu_diag)
+    }
   }
 
   do.call(rbind, results)

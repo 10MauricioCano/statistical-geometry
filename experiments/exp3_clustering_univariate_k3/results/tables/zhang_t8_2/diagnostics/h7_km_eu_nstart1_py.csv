@@ -1,0 +1,5 @@
+# DIAGNOSTIC (H7) — not the baseline
+Algorithm,Accuracy,SE,Replicated
+"K-Means + Euclidean (baseline, nstart 10)",0.9396,0.001349464706610857,0.940 ± 0.001
+"K-Means + Euclidean (diagnostic, nstart 1)",0.9399000000000001,0.0014177446878757822,0.940 ± 0.001
+Paired difference (diag - baseline),0.00029999999999999916,0.00035484461751782197,0.000 ± 0.000
