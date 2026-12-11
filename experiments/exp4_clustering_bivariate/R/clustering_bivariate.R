@@ -122,8 +122,16 @@ match_accuracy_k3 <- function(true_labels, pred_labels) {
 
 # --- Monte Carlo replication driver ------------------------------------------
 
-run_replications <- function(mu_list, sigma_list, k = 3L, t = 100L, n = 30L,
-                              n_rep = 100L, hclust_method = "complete") {
+# Defaults are evaluated at call time and require R/scenarios.R to be sourced.
+# km_nstart_diag (default NULL = off): H7 diagnostic (D-A), see below.
+run_replications <- function(mu_list    = SCENARIOS[[DEFAULT_SCENARIO]]$mu_list,
+                              sigma_list = SCENARIOS[[DEFAULT_SCENARIO]]$sigma_list,
+                              k = 3L, t = 100L, n = 30L, n_rep = 100L,
+                              hclust_method = "complete", seed = 42L,
+                              km_nstart_diag = NULL) {
+  stopifnot(length(mu_list) == k, length(sigma_list) == k,
+            is.null(km_nstart_diag) || km_nstart_diag >= 1)
+  set.seed(seed)
   results <- vector("list", n_rep)
 
   for (r in seq_len(n_rep)) {
@@ -136,6 +144,18 @@ run_replications <- function(mu_list, sigma_list, k = 3L, t = 100L, n = 30L,
     km_fr <- kmeans_fr_bivariate(dat, k = k)
     km_eu <- kmeans(dat[, c("mu_hat", "sigma1_hat", "sigma2_hat")], centers = k,
                     nstart = 10L)$cluster
+
+    # H7 diagnostic (D-A): tests the hypothesis that Zhang used a single start in
+    # both k-means; never replaces the baseline (10 starts). Same data; the RNG
+    # state is saved once before both extra calls and restored right after them,
+    # so the baseline random sequence is unchanged.
+    if (!is.null(km_nstart_diag)) {
+      saved_seed <- get(".Random.seed", envir = .GlobalEnv)
+      km_fr_diag <- kmeans_fr_bivariate(dat, k = k, n_init = km_nstart_diag)
+      km_eu_diag <- kmeans(dat[, c("mu_hat", "sigma1_hat", "sigma2_hat")], centers = k,
+                           nstart = km_nstart_diag)$cluster
+      assign(".Random.seed", saved_seed, envir = .GlobalEnv)
+    }
     hc_fr <- hclust_custom(fr_dist, k = k, method = hclust_method)
     hc_eu <- hclust_custom(eu_dist, k = k, method = hclust_method)
 
@@ -146,6 +166,10 @@ run_replications <- function(mu_list, sigma_list, k = 3L, t = 100L, n = 30L,
       hc_fr       = match_accuracy_k3(true_labels, hc_fr),
       hc_eu       = match_accuracy_k3(true_labels, hc_eu)
     )
+    if (!is.null(km_nstart_diag)) {
+      results[[r]]$km_fr_diag <- match_accuracy_k3(true_labels, km_fr_diag)
+      results[[r]]$km_eu_diag <- match_accuracy_k3(true_labels, km_eu_diag)
+    }
   }
 
   do.call(rbind, results)

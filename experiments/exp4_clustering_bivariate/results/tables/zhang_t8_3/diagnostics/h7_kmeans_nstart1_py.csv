@@ -1,0 +1,8 @@
+# DIAGNOSTIC (H7, D-A) — not the baseline
+Algorithm,Accuracy,SE,Replicated
+"K-Means + Fisher-Rao (baseline, 10 starts)",0.9431333333333334,0.0014204060373311017,0.943 ± 0.001
+"K-Means + Fisher-Rao (diagnostic, 1 start)",0.9397666666666666,0.0033404822329749853,0.940 ± 0.003
+Paired difference FR (diag - baseline),-0.0033666666666666654,0.00315819174278179,-0.003 ± 0.003
+"K-Means + Euclidean (baseline, 10 starts)",0.9112,0.002227025112784807,0.911 ± 0.002
+"K-Means + Euclidean (diagnostic, 1 start)",0.9111000000000001,0.002369396632908978,0.911 ± 0.002
+Paired difference Euclidean (diag - baseline),-9.999999999999786e-05,0.001330345979994337,-0.000 ± 0.001
