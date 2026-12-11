@@ -60,7 +60,7 @@ def kmeans_fr(
     Returns 1-indexed integer array of cluster labels (matches R convention).
     """
     if rng is None:
-        rng = np.random.default_rng()
+        raise ValueError("kmeans_fr: rng is required (pass a seeded np.random.Generator)")
     mu    = params["mu_hat"]
     sigma = params["sigma_hat"]
     n     = len(mu)
