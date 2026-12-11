@@ -38,6 +38,8 @@ t     <- 100L   # distributions per cluster
 n     <- 30L    # samples per distribution
 n_rep <- 100L   # Monte Carlo replications
 seed  <- 42L
+zhang_ref     <- scenario$zhang_reference   # NULL for scenarios that are not replications
+has_zhang_ref <- !is.null(zhang_ref)
 ```
 
 Scenario **`r params$scenario`** (`r scenario$description`). True cluster
@@ -73,24 +75,30 @@ algorithm_labels <- c(
 # Decision H4 (experiments/common): Accuracy = mean, SE = sd (n - 1) / sqrt(n_rep)
 summary_df <- summarize_accuracy(results, algorithm_labels)
 
-zhang_ref <- c(
-  "0.937 ± 0.001",
-  "0.877 ± 0.003",
-  "0.860 ± 0.008",
-  "0.716 ± 0.012"
-)
-
-comparison <- data.frame(
-  Algorithm  = summary_df$Algorithm,
-  Replicated = summary_df$Replicated,
-  Zhang_2017 = zhang_ref
-)
-
 knitr::kable(
-  comparison,
-  col.names = c("Algorithm", "Replicated (mean ± SE)", "Zhang (2017) Table 8.3"),
-  caption   = "Clustering accuracy over 100 Monte Carlo replications (bivariate k=3)"
+  summary_df[, c("Algorithm", "Replicated")],
+  col.names = c("Algorithm", "Accuracy (mean ± SE)"),
+  caption   = sprintf("Clustering accuracy over %d Monte Carlo replications (bivariate k=3, scenario %s)",
+                      n_rep, params$scenario)
 )
+```
+
+---
+
+## Comparison with Zhang (2017)
+
+```{r compare-zhang, eval=has_zhang_ref}
+# Decision H6 (experiments/common): Diff, SE_comb = sqrt(SE^2 + Zhang_SE^2), z, |z| <= 2
+comparison_df <- compare_with_zhang(summary_df, zhang_ref$accuracy)
+knitr::kable(comparison_df, digits = 4,
+             caption = "Replicated accuracy vs Zhang (2017), Table 8.3, p. 45")
+```
+
+No paired win counts are compared: Zhang (2017) does not report them for Table 8.3 (H5).
+
+```{r no-zhang-ref, echo=FALSE, results="asis", eval=!has_zhang_ref}
+cat(sprintf("Scenario `%s` has no Zhang reference (not a replication); no comparison is made.\n",
+            params$scenario))
 ```
 
 ---
@@ -102,5 +110,8 @@ out_dir <- file.path("../results/tables", params$scenario)
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 write.csv(results,    file.path(out_dir, "replication_results_R.csv"), row.names = FALSE)
 write.csv(summary_df, file.path(out_dir, "accuracy_summary_R.csv"),    row.names = FALSE)
+if (has_zhang_ref) {
+  write.csv(comparison_df, file.path(out_dir, "comparison_zhang_R.csv"), row.names = FALSE)
+}
 cat(sprintf("Results written to results/tables/%s/\n", params$scenario))
 ```

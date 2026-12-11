@@ -19,7 +19,7 @@ from scipy.spatial.distance import pdist, squareform
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../exp1_distances/python"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../common/python"))
-from reporting import summarize_accuracy  # noqa: E402
+from reporting import compare_with_zhang, summarize_accuracy  # noqa: E402
 
 from data_generation_bivariate import generate_dataset_bivariate  # noqa: E402
 from scenarios import DEFAULT_SCENARIO, SCENARIOS, get_scenario  # noqa: E402
@@ -251,6 +251,27 @@ def write_results(
             w.writerow([algo, repr(float(acc)), repr(float(se)), rep])
 
 
+def _csv_cell(value: object) -> str:
+    """Format one CSV cell: bools as TRUE/FALSE (as R writes them), floats with repr."""
+    if isinstance(value, (bool, np.bool_)):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, np.integer)):
+        return str(int(value))
+    if isinstance(value, (float, np.floating)):
+        return repr(float(value))
+    return str(value)
+
+
+def write_table(table: dict[str, Sequence], path: str) -> None:
+    """Write a column-oriented table (str -> column) to CSV."""
+    cols = list(table)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(cols)
+        for i in range(len(table[cols[0]])):
+            w.writerow([_csv_cell(table[c][i]) for c in cols])
+
+
 # --- Entry point -------------------------------------------------------------
 
 if __name__ == "__main__":
@@ -264,21 +285,22 @@ if __name__ == "__main__":
     print("Running 100 Monte Carlo replications (k=3, t=100, n=30, bivariate)…")
     results = run_replications(scenario["mu_list"], scenario["sigma_list"])
     summary = summarize_accuracy(results, ALGORITHMS)   # decision H4 (experiments/common)
+    zhang_ref = scenario["zhang_reference"]              # None: not a replication
 
-    zhang_ref = {
-        "K-Means + Fisher-Rao":      "0.937 ± 0.001",
-        "K-Means + Euclidean":        "0.877 ± 0.003",
-        "Hierarchical + Fisher-Rao":  "0.860 ± 0.008",
-        "Hierarchical + Euclidean":   "0.716 ± 0.012",
-    }
-
-    print(f"\n{'Algorithm':<30}  {'Replicated':>15}  {'Zhang (2017)':>15}")
-    print("-" * 65)
+    print(f"\n{'Algorithm':<30}  {'Replicated (mean ± SE)':>22}")
+    print("-" * 56)
     for algo, rep in zip(summary["Algorithm"], summary["Replicated"]):
-        zhang = zhang_ref[algo]
-        print(f"{algo:<30}  {rep:>15}  {zhang:>15}")
+        print(f"{algo:<30}  {rep:>22}")
 
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "..", "results", "tables", args.scenario)
     write_results(results, summary, out_dir)
+    if zhang_ref is not None:
+        # Decision H6: accuracy vs Zhang (2017) Table 8.3, p. 45. No wins (H5: not reported).
+        comparison = compare_with_zhang(summary, zhang_ref["accuracy"])
+        write_table(comparison, os.path.join(out_dir, "comparison_zhang_py.csv"))
+        print(f"\n{'Algorithm':<27} {'Zhang':>6} {'z':>7}  Within_2SE")
+        for i, algo in enumerate(comparison["Algorithm"]):
+            print(f"{algo:<27} {comparison['Zhang_Accuracy'][i]:>6.3f} "
+                  f"{comparison['z'][i]:>+7.2f}  {bool(comparison['Within_2SE'][i])}")
     print(f"\nResults written to results/tables/{args.scenario}/")
