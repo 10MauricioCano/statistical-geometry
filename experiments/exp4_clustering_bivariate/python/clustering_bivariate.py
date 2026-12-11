@@ -18,6 +18,9 @@ from scipy.spatial.distance import pdist, squareform
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../exp1_distances/python"))
 
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../common/python"))
+from reporting import summarize_accuracy  # noqa: E402
+
 from data_generation_bivariate import generate_dataset_bivariate  # noqa: E402
 from scenarios import DEFAULT_SCENARIO, SCENARIOS, get_scenario  # noqa: E402
 
@@ -201,7 +204,9 @@ def run_replications(
         eu_dist = euclidean_dist_matrix_3d(dat)
 
         km_fr_pred = kmeans_fr_bivariate(dat, k=k, rng=rng)
-        eu_km_pred = KMeans(n_clusters=k, n_init=10,
+        # H7: random starts, mirroring R stats::kmeans(nstart = 10); Lloyd vs
+        # Hartigan-Wong residual difference monitored under M7.
+        eu_km_pred = KMeans(n_clusters=k, init="random", n_init=10,
                             random_state=int(rng.integers(1_000_000))).fit_predict(pts) + 1
 
         km_fr[r] = match_accuracy_k3(true_labels, km_fr_pred)
@@ -222,8 +227,13 @@ ALGORITHMS = {
 }
 
 
-def write_results(results: dict[str, np.ndarray], out_dir: str) -> None:
-    """Write replication_results_py.csv (full-precision floats, repr)."""
+def write_results(
+    results: dict[str, np.ndarray], summary: dict[str, list | np.ndarray], out_dir: str
+) -> None:
+    """Write replication_results_py.csv and accuracy_summary_py.csv (full-precision floats).
+
+    summary: column dict from experiments/common summarize_accuracy (decision H4).
+    """
     os.makedirs(out_dir, exist_ok=True)
     cols = list(ALGORITHMS.values())
     with open(os.path.join(out_dir, "replication_results_py.csv"), "w",
@@ -232,6 +242,13 @@ def write_results(results: dict[str, np.ndarray], out_dir: str) -> None:
         w.writerow(["replication", *cols])
         for r in range(results[cols[0]].size):
             w.writerow([r + 1, *(repr(float(results[c][r])) for c in cols)])
+    with open(os.path.join(out_dir, "accuracy_summary_py.csv"), "w",
+              newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["Algorithm", "Accuracy", "SE", "Replicated"])
+        for algo, acc, se, rep in zip(summary["Algorithm"], summary["Accuracy"],
+                                      summary["SE"], summary["Replicated"]):
+            w.writerow([algo, repr(float(acc)), repr(float(se)), rep])
 
 
 # --- Entry point -------------------------------------------------------------
@@ -246,7 +263,7 @@ if __name__ == "__main__":
     print(f"Scenario {args.scenario}: {scenario['description']}")
     print("Running 100 Monte Carlo replications (k=3, t=100, n=30, bivariate)…")
     results = run_replications(scenario["mu_list"], scenario["sigma_list"])
-    n_rep   = 100
+    summary = summarize_accuracy(results, ALGORITHMS)   # decision H4 (experiments/common)
 
     zhang_ref = {
         "K-Means + Fisher-Rao":      "0.937 ± 0.001",
@@ -257,13 +274,11 @@ if __name__ == "__main__":
 
     print(f"\n{'Algorithm':<30}  {'Replicated':>15}  {'Zhang (2017)':>15}")
     print("-" * 65)
-    for algo, col in ALGORITHMS.items():
-        arr   = results[col]
-        rep   = f"{arr.mean():.3f} ± {arr.std() / n_rep**0.5:.3f}"
+    for algo, rep in zip(summary["Algorithm"], summary["Replicated"]):
         zhang = zhang_ref[algo]
         print(f"{algo:<30}  {rep:>15}  {zhang:>15}")
 
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "..", "results", "tables", args.scenario)
-    write_results(results, out_dir)
+    write_results(results, summary, out_dir)
     print(f"\nResults written to results/tables/{args.scenario}/")
