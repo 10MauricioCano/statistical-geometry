@@ -5,8 +5,11 @@
 # Reference: Zhang (2017) Ch.8; Selim & Ismail (1984)
 # ============================================================
 
+import argparse
+import csv
 import os
 import sys
+from collections.abc import Sequence
 
 import numpy as np
 from scipy.cluster.hierarchy import fcluster, linkage
@@ -16,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../exp1_distances
 from distances import fisher_rao_univariate  # noqa: E402
 
 from data_generation import generate_dataset  # noqa: E402
+from scenarios import DEFAULT_SCENARIO, SCENARIOS, get_scenario  # noqa: E402
 
 
 # --- Distance matrices -------------------------------------------------------
@@ -123,8 +127,8 @@ def match_accuracy(true_labels: np.ndarray, pred_labels: np.ndarray) -> float:
 # --- Monte Carlo replication driver ------------------------------------------
 
 def run_replications(
-    mu_list: list[float],
-    sigma_list: list[float],
+    mu_list: Sequence[float] = SCENARIOS[DEFAULT_SCENARIO]["mu_list"],
+    sigma_list: Sequence[float] = SCENARIOS[DEFAULT_SCENARIO]["sigma_list"],
     k: int = 2,
     t: int = 100,
     n: int = 30,
@@ -132,7 +136,14 @@ def run_replications(
     hclust_method: str = "complete",
     seed: int = 42,
 ) -> dict[str, np.ndarray]:
-    """Run n_rep Monte Carlo replications; return dict of accuracy arrays."""
+    """Run n_rep Monte Carlo replications; return dict of accuracy arrays.
+
+    Defaults are the zhang_t8_1 scenario (Zhang 2017, Sec. 8.1, Table 8.1).
+    """
+    if not (len(mu_list) == len(sigma_list) == k):
+        raise ValueError(
+            f"len(mu_list)={len(mu_list)}, len(sigma_list)={len(sigma_list)} must both equal k={k}"
+        )
     rng     = np.random.default_rng(seed)
     km_fr   = np.empty(n_rep)
     km_eu   = np.empty(n_rep)
@@ -161,16 +172,40 @@ def run_replications(
     return {"km_fr": km_fr, "km_eu": km_eu, "hc_fr": hc_fr, "hc_eu": hc_eu}
 
 
+# --- Output ------------------------------------------------------------------
+
+ALGORITHMS = {
+    "K-Means + Fisher-Rao":      "km_fr",
+    "K-Means + Euclidean":        "km_eu",
+    "Hierarchical + Fisher-Rao":  "hc_fr",
+    "Hierarchical + Euclidean":   "hc_eu",
+}
+
+
+def write_results(results: dict[str, np.ndarray], out_dir: str) -> None:
+    """Write replication_results_py.csv (full-precision floats)."""
+    os.makedirs(out_dir, exist_ok=True)
+    cols = list(ALGORITHMS.values())
+    with open(os.path.join(out_dir, "replication_results_py.csv"), "w",
+              newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["replication", *cols])
+        for r in range(results[cols[0]].size):
+            w.writerow([r + 1, *(repr(float(results[c][r])) for c in cols)])
+
+
 # --- Entry point -------------------------------------------------------------
 
 if __name__ == "__main__":
-    np.random.seed(42)
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Exp 2: clustering univariate Gaussians, k=2")
+    parser.add_argument("--scenario", default=DEFAULT_SCENARIO, choices=list(SCENARIOS))
+    args     = parser.parse_args()
+    scenario = get_scenario(args.scenario)
 
-    mu_list    = [1.0, 2.0]
-    sigma_list = [1.5, 1.5]
-
+    print(f"Scenario {args.scenario}: {scenario['description']}")
     print("Running 100 Monte Carlo replications (k=2, t=100, n=30)…")
-    results = run_replications(mu_list, sigma_list)
+    results = run_replications(scenario["mu_list"], scenario["sigma_list"])
 
     zhang_ref = {
         "K-Means + Fisher-Rao":      "0.965 ± 0.001",
@@ -193,3 +228,8 @@ if __name__ == "__main__":
         rep  = f"{arr.mean():.3f} ± {arr.std() / n_rep**0.5:.3f}"
         zhang = zhang_ref[algo]
         print(f"{algo:<30}  {rep:>15}  {zhang:>15}")
+
+    out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "..", "results", "tables", args.scenario)
+    write_results(results, out_dir)
+    print(f"\nResults written to results/tables/{args.scenario}/")

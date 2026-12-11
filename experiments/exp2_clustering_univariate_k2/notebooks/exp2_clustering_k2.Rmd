@@ -5,14 +5,16 @@ output:
     toc: true
     toc_float: true
     theme: flatly
+params:
+  scenario: "zhang_t8_1"
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, comment = "#>")
-set.seed(42)
 source("../../exp1_distances/R/distances.R")
 source("../R/data_generation.R")
 source("../R/clustering_k2.R")
+source("../R/scenarios.R")
 dir.create("../results/tables",  recursive = TRUE, showWarnings = FALSE)
 dir.create("../results/figures", recursive = TRUE, showWarnings = FALSE)
 ```
@@ -23,29 +25,33 @@ distance. Each algorithm is evaluated over 100 Monte Carlo replications.
 
 ---
 
-## Parameters (Zhang Table 8.1)
+## Parameters (Zhang Section 8.1, p. 39)
 
 ```{r params}
-mu_list    <- list(1, 2)
-sigma_list <- list(1.5, 1.5)
+scenario   <- get_scenario(params$scenario)
+mu_list    <- scenario$mu_list
+sigma_list <- scenario$sigma_list
 k     <- 2L
 t     <- 100L   # distributions per cluster
 n     <- 30L    # samples per distribution
 n_rep <- 100L   # Monte Carlo replications
+seed  <- 42L
 ```
 
-True cluster parameters: $(\mu_1, \sigma_1) = (1, 1.5)$ and
-$(\mu_2, \sigma_2) = (2, 1.5)$. Each replication generates $k \times t = 200$
-estimated parameter pairs as the objects to cluster.
+Scenario **`r params$scenario`** (`r scenario$description`). True cluster
+parameters:
+`r paste(sprintf("$(\\mu_%d, \\sigma_%d) = (%g, %g)$", seq_along(mu_list), seq_along(mu_list), unlist(mu_list), unlist(sigma_list)), collapse = " and ")`.
+Each replication generates $k \times t = `r k * t`$ estimated parameter pairs
+as the objects to cluster.
 
 ---
 
 ## Monte Carlo replications
 
-```{r run, cache=TRUE}
+```{r run, cache=FALSE}
 results <- run_replications(
   mu_list, sigma_list,
-  k = k, t = t, n = n, n_rep = n_rep
+  k = k, t = t, n = n, n_rep = n_rep, seed = seed
 )
 ```
 
@@ -95,8 +101,10 @@ knitr::kable(
 ## Save results
 
 ```{r save}
-write.csv(results,    "../results/tables/replication_results.csv", row.names = FALSE)
-write.csv(summary_df, "../results/tables/accuracy_summary.csv",    row.names = FALSE)
-cat("Results written to results/tables/\n")
+out_dir <- file.path("../results/tables", params$scenario)
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+write.csv(results,    file.path(out_dir, "replication_results_R.csv"), row.names = FALSE)
+write.csv(summary_df, file.path(out_dir, "accuracy_summary_R.csv"),    row.names = FALSE)
+cat(sprintf("Results written to results/tables/%s/\n", params$scenario))
 cat("All checks passed:", all(comparison$Replicated != "NA ± NA"), "\n")
 ```

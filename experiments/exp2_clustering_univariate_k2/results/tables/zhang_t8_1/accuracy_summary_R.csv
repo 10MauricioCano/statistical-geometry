@@ -1,0 +1,5 @@
+"Algorithm","Accuracy","SE","Replicated"
+"K-Means + Fisher-Rao",0.96565,0.00141180985642794,"0.966 ± 0.001"
+"K-Means + Euclidean",0.96585,0.00140715164697191,"0.966 ± 0.001"
+"Hierarchical + Fisher-Rao",0.9162,0.0059011726278629,"0.916 ± 0.006"
+"Hierarchical + Euclidean",0.916,0.00728877648348902,"0.916 ± 0.007"
