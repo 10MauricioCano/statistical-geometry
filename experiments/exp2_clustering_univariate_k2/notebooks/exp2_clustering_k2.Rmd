@@ -37,6 +37,8 @@ t     <- 100L   # distributions per cluster
 n     <- 30L    # samples per distribution
 n_rep <- 100L   # Monte Carlo replications
 seed  <- 42L
+zhang_ref     <- scenario$zhang_reference   # NULL for scenarios that are not replications
+has_zhang_ref <- !is.null(zhang_ref)
 ```
 
 Scenario **`r params$scenario`** (`r scenario$description`). True cluster
@@ -71,24 +73,30 @@ algorithm_labels <- c(
 # Decision H4 (experiments/common): Accuracy = mean, SE = sd (n - 1) / sqrt(n_rep)
 summary_df <- summarize_accuracy(results, algorithm_labels)
 
-zhang_ref <- c(
-  "0.965 ± 0.001",
-  "0.965 ± 0.010",
-  "0.904 ± 0.006",
-  "0.922 ± 0.006"
-)
-
-comparison <- data.frame(
-  Algorithm  = summary_df$Algorithm,
-  Replicated = summary_df$Replicated,
-  Zhang_2017 = zhang_ref
-)
-
 knitr::kable(
-  comparison,
-  col.names = c("Algorithm", "Replicated (mean ± SE)", "Zhang (2017) Table 8.1"),
-  caption   = "Clustering accuracy over 100 Monte Carlo replications"
+  summary_df[, c("Algorithm", "Replicated")],
+  col.names = c("Algorithm", "Accuracy (mean ± SE)"),
+  caption   = sprintf("Clustering accuracy over %d Monte Carlo replications (univariate k=2, scenario %s)",
+                      n_rep, params$scenario)
 )
+```
+
+---
+
+## Comparison with Zhang (2017)
+
+```{r compare-zhang, eval=has_zhang_ref}
+# Decision H6 (experiments/common): Diff, SE_comb = sqrt(SE^2 + Zhang_SE^2), z, |z| <= 2
+comparison_df <- compare_with_zhang(summary_df, zhang_ref$accuracy)
+knitr::kable(comparison_df, digits = 4,
+             caption = "Replicated accuracy vs Zhang (2017), Table 8.1, p. 39")
+```
+
+No paired win counts are compared: Zhang (2017) does not report them for Table 8.1 (H5).
+
+```{r no-zhang-ref, echo=FALSE, results="asis", eval=!has_zhang_ref}
+cat(sprintf("Scenario `%s` has no Zhang reference (not a replication); no comparison is made.\n",
+            params$scenario))
 ```
 
 ---
@@ -100,6 +108,34 @@ out_dir <- file.path("../results/tables", params$scenario)
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 write.csv(results,    file.path(out_dir, "replication_results_R.csv"), row.names = FALSE)
 write.csv(summary_df, file.path(out_dir, "accuracy_summary_R.csv"),    row.names = FALSE)
+if (has_zhang_ref) {
+  write.csv(comparison_df, file.path(out_dir, "comparison_zhang_R.csv"), row.names = FALSE)
+}
 cat(sprintf("Results written to results/tables/%s/\n", params$scenario))
-cat("All checks passed:", all(comparison$Replicated != "NA ± NA"), "\n")
+```
+
+---
+
+## Sensitivity (H9) — SE of K-Means + Euclidean
+
+Table 8.1 prints K-Means + Euclidean as 0.965 ± 0.01, likely a typo for 0.001.
+The official comparison above uses the printed value; this sensitivity check
+repeats it for that row only with `Zhang_SE = 0.001`. It is not the official
+comparison and is written only to `diagnostics/`.
+
+```{r h9-sensitivity, eval=has_zhang_ref}
+h9_alg      <- "K-Means + Euclidean"
+h9_zhang_se <- 0.001   # H9: likely intended SE (printed as 0.01 in Table 8.1)
+h9_zhang    <- zhang_ref$accuracy[zhang_ref$accuracy$Algorithm == h9_alg, ]
+h9_zhang$Zhang_SE <- h9_zhang_se
+h9_df <- compare_with_zhang(summary_df, h9_zhang)                 # H6
+knitr::kable(h9_df, digits = 4,
+             caption = "SENSITIVITY (H9) — Zhang_SE = 0.001 instead of the printed 0.01; not the official comparison")
+
+diag_dir <- file.path(out_dir, "diagnostics")
+dir.create(diag_dir, recursive = TRUE, showWarnings = FALSE)
+con <- file(file.path(diag_dir, "h9_km_eu_se_0p001_R.csv"), "w", encoding = "UTF-8")
+writeLines("# SENSITIVITY (H9) — Zhang_SE = 0.001 instead of the printed 0.01; not the official comparison", con)
+write.csv(h9_df, con, row.names = FALSE)
+close(con)
 ```

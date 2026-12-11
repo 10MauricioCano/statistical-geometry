@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../exp1_distances
 from distances import fisher_rao_univariate  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../common/python"))
-from reporting import summarize_accuracy  # noqa: E402
+from reporting import compare_with_zhang, summarize_accuracy  # noqa: E402
 
 from data_generation import generate_dataset  # noqa: E402
 from scenarios import DEFAULT_SCENARIO, SCENARIOS, get_scenario  # noqa: E402
@@ -211,6 +211,48 @@ def write_results(
             w.writerow([algo, repr(float(acc)), repr(float(se)), rep])
 
 
+def _csv_cell(value: object) -> str:
+    """Format one CSV cell: bools as TRUE/FALSE (as R writes them), floats with repr."""
+    if isinstance(value, (bool, np.bool_)):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, np.integer)):
+        return str(int(value))
+    if isinstance(value, (float, np.floating)):
+        return repr(float(value))
+    return str(value)
+
+
+def write_table(table: dict[str, Sequence], path: str, comment: str | None = None) -> None:
+    """Write a column-oriented table (str -> column) to CSV; optional '# comment' first line."""
+    cols = list(table)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        if comment is not None:
+            fh.write(f"# {comment}\r\n")
+        w = csv.writer(fh)
+        w.writerow(cols)
+        for i in range(len(table[cols[0]])):
+            w.writerow([_csv_cell(table[c][i]) for c in cols])
+
+
+H9_COMMENT = ("SENSITIVITY (H9) — Zhang_SE = 0.001 instead of the printed 0.01; "
+              "not the official comparison")
+H9_ALGORITHM = "K-Means + Euclidean"
+H9_ZHANG_SE = 0.001   # H9: likely intended SE (printed as 0.01 in Table 8.1)
+
+
+def h9_sensitivity(summary: dict[str, list | np.ndarray], zhang_ref: dict) -> dict[str, list | np.ndarray]:
+    """H9 sensitivity: compare_with_zhang (H6) for K-Means + Euclidean only, Zhang_SE = 0.001.
+
+    Table 8.1 prints K-Means + Euclidean as 0.965 ± 0.01 (likely a typo for 0.001); the
+    official comparison uses the printed value. Not the official comparison.
+    """
+    acc = zhang_ref["accuracy"]
+    j = list(acc["Algorithm"]).index(H9_ALGORITHM)
+    zhang = {"Algorithm": [H9_ALGORITHM], "Zhang_Accuracy": [acc["Zhang_Accuracy"][j]],
+             "Zhang_SE": [H9_ZHANG_SE]}
+    return compare_with_zhang(summary, zhang)
+
+
 # --- Entry point -------------------------------------------------------------
 
 if __name__ == "__main__":
@@ -225,19 +267,31 @@ if __name__ == "__main__":
     results = run_replications(scenario["mu_list"], scenario["sigma_list"])
     summary = summarize_accuracy(results, ALGORITHMS)   # decision H4 (experiments/common)
 
-    zhang_ref = {
-        "K-Means + Fisher-Rao":      "0.965 ± 0.001",
-        "K-Means + Euclidean":        "0.965 ± 0.010",
-        "Hierarchical + Fisher-Rao":  "0.904 ± 0.006",
-        "Hierarchical + Euclidean":   "0.922 ± 0.006",
-    }
+    zhang_ref = scenario["zhang_reference"]              # None: not a replication
 
-    print(f"\n{'Algorithm':<30}  {'Replicated':>15}  {'Zhang (2017)':>15}")
-    print("-" * 65)
+    print(f"\n{'Algorithm':<30}  {'Replicated (mean ± SE)':>22}")
+    print("-" * 56)
     for algo, rep in zip(summary["Algorithm"], summary["Replicated"]):
-        print(f"{algo:<30}  {rep:>15}  {zhang_ref[algo]:>15}")
+        print(f"{algo:<30}  {rep:>22}")
 
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "..", "results", "tables", args.scenario)
     write_results(results, summary, out_dir)
+    if zhang_ref is not None:
+        # Decision H6: accuracy vs Zhang (2017) Table 8.1, p. 39. No wins (H5: not reported).
+        comparison = compare_with_zhang(summary, zhang_ref["accuracy"])
+        write_table(comparison, os.path.join(out_dir, "comparison_zhang_py.csv"))
+        print(f"\n{'Algorithm':<27} {'Zhang':>6} {'z':>7}  Within_2SE")
+        for i, algo in enumerate(comparison["Algorithm"]):
+            print(f"{algo:<27} {comparison['Zhang_Accuracy'][i]:>6.3f} "
+                  f"{comparison['z'][i]:>+7.2f}  {bool(comparison['Within_2SE'][i])}")
+
+        # H9 sensitivity (not the official comparison): written only to diagnostics/.
+        diag_dir = os.path.join(out_dir, "diagnostics")
+        os.makedirs(diag_dir, exist_ok=True)
+        h9 = h9_sensitivity(summary, zhang_ref)
+        write_table(h9, os.path.join(diag_dir, "h9_km_eu_se_0p001_py.csv"), comment=H9_COMMENT)
+        print(f"\n{H9_COMMENT}")
+        print(f"{h9['Algorithm'][0]:<27} {h9['Zhang_Accuracy'][0]:>6.3f} "
+              f"{h9['z'][0]:>+7.2f}  {bool(h9['Within_2SE'][0])}")
     print(f"\nResults written to results/tables/{args.scenario}/")
