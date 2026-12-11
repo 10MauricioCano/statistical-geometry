@@ -5,14 +5,16 @@ output:
     toc: true
     toc_float: true
     theme: flatly
+params:
+  scenario: "zhang_t8_3"
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, comment = "#>")
-set.seed(42)
 source("../../exp1_distances/R/distances.R")
 source("../R/data_generation_bivariate.R")
 source("../R/clustering_bivariate.R")
+source("../R/scenarios.R")
 dir.create("../results/tables",  recursive = TRUE, showWarnings = FALSE)
 dir.create("../results/figures", recursive = TRUE, showWarnings = FALSE)
 ```
@@ -24,31 +26,34 @@ Each algorithm is evaluated over 100 Monte Carlo replications.
 
 ---
 
-## Parameters (Zhang Section 8.3)
+## Parameters (Zhang Section 8.3, p. 43)
 
 ```{r params}
-mu_list    <- list(1.0, 1.5, 2.0)
-sigma_list <- list(c(1.0, 2.0), c(1.5, 2.5), c(2.0, 3.0))
+scenario   <- get_scenario(params$scenario)
+mu_list    <- scenario$mu_list
+sigma_list <- scenario$sigma_list
 k     <- 3L
 t     <- 100L   # distributions per cluster
 n     <- 30L    # samples per distribution
 n_rep <- 100L   # Monte Carlo replications
+seed  <- 42L
 ```
 
-True cluster parameters:
-$(\mu, \sigma_1, \sigma_2) = (1, 1, 2),\; (1.5, 1.5, 2.5),\; (2, 2, 3)$.
+Scenario **`r params$scenario`** (`r scenario$description`). True cluster
+parameters:
+`r paste(sprintf("$(\\mu_%d, \\sigma_{1,%d}, \\sigma_{2,%d}) = (%g, %g, %g)$", seq_along(mu_list), seq_along(mu_list), seq_along(mu_list), unlist(mu_list), sapply(sigma_list, "[", 1), sapply(sigma_list, "[", 2)), collapse = ", ")`.
 Covariance is diagonal: $\Sigma_k = \mathrm{diag}(\sigma_{1k}^2, \sigma_{2k}^2)$
 with the same $\mu_k$ for both dimensions.
-Each replication generates $k \times t = 300$ estimated parameter triples.
+Each replication generates $k \times t = `r k * t`$ estimated parameter triples.
 
 ---
 
 ## Monte Carlo replications
 
-```{r run, cache=TRUE}
+```{r run, cache=FALSE}
 results <- run_replications(
   mu_list, sigma_list,
-  k = k, t = t, n = n, n_rep = n_rep
+  k = k, t = t, n = n, n_rep = n_rep, seed = seed
 )
 ```
 
@@ -98,7 +103,9 @@ knitr::kable(
 ## Save results
 
 ```{r save}
-write.csv(results,    "../results/tables/replication_results.csv", row.names = FALSE)
-write.csv(summary_df, "../results/tables/accuracy_summary.csv",    row.names = FALSE)
-cat("Results written to results/tables/\n")
+out_dir <- file.path("../results/tables", params$scenario)
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+write.csv(results,    file.path(out_dir, "replication_results_R.csv"), row.names = FALSE)
+write.csv(summary_df, file.path(out_dir, "accuracy_summary_R.csv"),    row.names = FALSE)
+cat(sprintf("Results written to results/tables/%s/\n", params$scenario))
 ```
