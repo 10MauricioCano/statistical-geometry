@@ -90,7 +90,7 @@ def kmeans_fr_bivariate(
     Returns 1-indexed integer array of cluster labels.
     """
     if rng is None:
-        rng = np.random.default_rng()
+        raise ValueError("kmeans_fr_bivariate: rng is required (pass a seeded np.random.Generator)")
     mu = params["mu_hat"]
     s1 = params["sigma1_hat"]
     s2 = params["sigma2_hat"]
@@ -146,13 +146,19 @@ def hclust_custom(
 # --- Accuracy with optimal label matching (k=3: all 3! permutations) ---------
 
 def match_accuracy_k3(true_labels: np.ndarray, pred_labels: np.ndarray) -> float:
-    """Best accuracy over all 3! = 6 label permutations. Zhang (2017) Ch.8."""
-    classes = np.unique(pred_labels)
+    """Best accuracy over all 3! = 6 label permutations. Zhang (2017) Ch.8.
+
+    Permutes the full label set {1, 2, 3} (mirrors R clustering_bivariate.R), so a
+    prediction with fewer than 3 clusters is still matched optimally.
+    """
+    labels = np.array([1, 2, 3])
+    pred   = np.asarray(pred_labels)
+    if not np.all(np.isin(pred, labels)):
+        raise ValueError("match_accuracy_k3: pred_labels must take values in {1, 2, 3}")
     best = 0.0
-    for perm in permutations(classes):
-        mapping = dict(zip(classes, perm))
-        mapped  = np.vectorize(mapping.get)(pred_labels)
-        acc     = float(np.mean(mapped == true_labels))
+    for perm in permutations(labels):
+        mapping = np.array([0, *perm])          # mapping[pred_label] -> remapped label
+        acc     = float(np.mean(mapping[pred] == true_labels))
         if acc > best:
             best = acc
     return best

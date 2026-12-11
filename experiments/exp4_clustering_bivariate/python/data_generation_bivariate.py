@@ -21,7 +21,9 @@ def generate_dataset_bivariate(
     the same mu_k for both dimensions. Zhang (2017) Ch.7 / Sec.8.3.
     """
     if rng is None:
-        rng = np.random.default_rng()
+        raise ValueError(
+            "generate_dataset_bivariate: rng is required (pass a seeded np.random.Generator)"
+        )
     k = len(mu_list)
     assert len(sigma_list) == k
     assert all(len(s) == 2 and s[0] > 0 and s[1] > 0 for s in sigma_list)
