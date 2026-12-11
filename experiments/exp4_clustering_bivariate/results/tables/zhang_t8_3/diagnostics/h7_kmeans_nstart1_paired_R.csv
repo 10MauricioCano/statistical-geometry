@@ -1,0 +1,4 @@
+# DIAGNOSTIC (H7, D-A) — not the baseline
+"Method","n","baseline_better","ties","diag_better"
+"K-Means + Fisher-Rao",100,17,73,10
+"K-Means + Euclidean",100,6,85,9
