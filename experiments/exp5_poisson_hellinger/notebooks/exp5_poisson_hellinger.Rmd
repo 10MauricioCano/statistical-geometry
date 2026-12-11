@@ -1,0 +1,205 @@
+---
+title: "Exp 5 — Clustering Poisson Distributions with Hellinger, k=3"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: flatly
+params:
+  scenario: "zhang_t9_1"
+  diag_h10: false   # H10 diagnostic (opt-in): optimal and eq. 10.13 Hellinger centroids
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, comment = "#>")
+source("../../common/R/reporting.R")
+source("../R/data_generation_poisson.R")
+source("../R/clustering_poisson.R")
+source("../R/scenarios.R")
+dir.create("../results/tables",  recursive = TRUE, showWarnings = FALSE)
+dir.create("../results/figures", recursive = TRUE, showWarnings = FALSE)
+```
+
+Replicates Zhang (2017) Table 9.1 (Sec. 9.1, p. 49): K-Means and hierarchical
+clustering of empirical Poisson distributions, comparing Hellinger
+(eq. 4.2 / 10.4) vs Euclidean distance between probability vectors. Each
+distribution is represented by its empirical pmf over 0..M, M = maximum value
+observed in the replication (decision H3). Each algorithm is evaluated over
+100 Monte Carlo replications.
+
+---
+
+## Parameters (Zhang Section 9.1, p. 49)
+
+```{r params}
+scenario    <- get_scenario(params$scenario)
+lambda_list <- scenario$lambda_list
+k     <- 3L
+t     <- 100L   # distributions per cluster
+n     <- 30L    # samples per distribution
+n_rep <- 100L   # Monte Carlo replications
+seed  <- 42L
+zhang_ref     <- scenario$zhang_reference   # NULL for scenarios that are not replications
+has_zhang_ref <- !is.null(zhang_ref)
+```
+
+Scenario **`r params$scenario`** (`r scenario$description`). True cluster
+parameters:
+`r paste(sprintf("$\\lambda_%d = %g$", seq_along(lambda_list), unlist(lambda_list)), collapse = ", ")`.
+Each replication generates $k \times t = `r k * t`$ empirical distributions.
+
+---
+
+## Monte Carlo replications
+
+```{r run, cache=FALSE}
+results <- run_replications(
+  lambda_list,
+  k = k, t = t, n = n, n_rep = n_rep, seed = seed,
+  diag_h10 = isTRUE(params$diag_h10)   # FALSE = off (baseline only)
+)
+```
+
+---
+
+## Accuracy table
+
+```{r summary}
+algorithm_labels <- c(
+  "K-Means + Hellinger"      = "km_he",
+  "K-Means + Euclidean"      = "km_eu",
+  "Hierarchical + Hellinger" = "hc_he",
+  "Hierarchical + Euclidean" = "hc_eu"
+)
+
+# Decision H4 (experiments/common): Accuracy = mean, SE = sd (n - 1) / sqrt(n_rep)
+summary_df <- summarize_accuracy(results, algorithm_labels)
+
+knitr::kable(
+  summary_df[, c("Algorithm", "Replicated")],
+  col.names = c("Algorithm", "Accuracy (mean ± SE)"),
+  caption   = sprintf("Clustering accuracy over %d Monte Carlo replications (Poisson k=3, scenario %s)",
+                      n_rep, params$scenario)
+)
+```
+
+---
+
+## Hellinger vs Euclidean: win counts
+
+```{r wins}
+# Decision H5 (experiments/common): strict wins (a - b > tol), ties (|a - b| <= tol)
+win_pairs <- list("K-Means" = c("km_he", "km_eu"), "Hierarchical" = c("hc_he", "hc_eu"))
+wins_df <- do.call(rbind, lapply(names(win_pairs), function(m) {
+  w <- paired_wins(results[[win_pairs[[m]][1]]], results[[win_pairs[[m]][2]]])
+  data.frame(Method = m, n = w$n, he_wins = w$fr_wins, ties = w$ties, eu_wins = w$eu_wins,
+             stringsAsFactors = FALSE)
+}))
+
+knitr::kable(wins_df, caption = "Paired Hellinger vs Euclidean wins and ties per replication")
+```
+
+---
+
+## Comparison with Zhang (2017)
+
+```{r compare-zhang, eval=has_zhang_ref}
+# Decision H6 (experiments/common): Diff, SE_comb = sqrt(SE^2 + Zhang_SE^2), z, |z| <= 2
+comparison_df <- compare_with_zhang(summary_df, zhang_ref$accuracy)
+knitr::kable(comparison_df, digits = 4,
+             caption = "Replicated accuracy vs Zhang (2017), Table 9.1, p. 49")
+
+# Decision H5 (experiments/common): win rate vs Zhang (2017), pp. 49-50
+wins_zhang_df <- do.call(rbind, lapply(seq_len(nrow(wins_df)), function(i) {
+  m  <- wins_df$Method[i]
+  zr <- zhang_ref$wins[zhang_ref$wins$Method == m, ]
+  cw <- compare_wins_with_zhang(wins_df$he_wins[i], wins_df$n[i], zr$zhang_wins, zr$zhang_n)
+  data.frame(Method = m, he_wins = wins_df$he_wins[i], n = wins_df$n[i],
+             zhang_wins = zr$zhang_wins, zhang_n = zr$zhang_n,
+             p = cw$p, p_Z = cw$p_Z, Diff = cw$Diff, SE_comb = cw$SE_comb, z = cw$z,
+             Within_2SE = cw$Within_2SE, stringsAsFactors = FALSE)
+}))
+knitr::kable(wins_zhang_df, digits = 4,
+             caption = "Hellinger win rate vs Zhang (2017), pp. 49-50")
+```
+
+```{r no-zhang-ref, echo=FALSE, results="asis", eval=!has_zhang_ref}
+cat(sprintf("Scenario `%s` has no Zhang reference (not a replication); no comparison is made.\n",
+            params$scenario))
+```
+
+---
+
+## Save results
+
+```{r save}
+out_dir <- file.path("../results/tables", params$scenario)
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+baseline_cols <- setdiff(names(results), c("km_he_optc", "km_he_z1013"))   # diagnostic never in baseline CSV
+write.csv(results[, baseline_cols], file.path(out_dir, "replication_results_R.csv"),
+          row.names = FALSE)
+write.csv(summary_df, file.path(out_dir, "accuracy_summary_R.csv"),    row.names = FALSE)
+write.csv(wins_df,    file.path(out_dir, "paired_wins_R.csv"),         row.names = FALSE)
+if (has_zhang_ref) {
+  write.csv(comparison_df, file.path(out_dir, "comparison_zhang_R.csv"), row.names = FALSE)
+  write.csv(wins_zhang_df, file.path(out_dir, "wins_zhang_R.csv"),       row.names = FALSE)
+}
+cat(sprintf("Results written to results/tables/%s/\n", params$scenario))
+```
+
+```{r h10-diagnostic, eval=isTRUE(params$diag_h10)}
+# H10 diagnostic: Hellinger-optimal centroid on the simplex (km_he_optc) and
+# Zhang's printed eq. 10.13, which has an algebra error, factor 4 (km_he_z1013);
+# never replaces the baseline (eq. 6.2 mean centroid). Written only to diagnostics/.
+diag_dir <- file.path(out_dir, "diagnostics")
+dir.create(diag_dir, recursive = TRUE, showWarnings = FALSE)
+
+write_diag_csv <- function(df, name) {
+  con <- file(file.path(diag_dir, name), "w", encoding = "UTF-8")
+  on.exit(close(con))
+  writeLines("# DIAGNOSTIC (H10) — not the baseline", con)
+  write.csv(df, con, row.names = FALSE)
+}
+
+lbl_base  <- "K-Means + Hellinger (baseline, eq. 6.2 mean)"
+lbl_optc  <- "K-Means + Hellinger (diagnostic, optimal centroid)"
+lbl_z1013 <- "K-Means + Hellinger (diagnostic, Zhang eq. 10.13 as printed)"
+# Variant -> (diagnostic column, paired-difference label)
+h10_variants <- list(
+  "optimal centroid"           = c(col = "km_he_optc",  diff = "Paired difference optimal - baseline"),
+  "Zhang eq. 10.13 as printed" = c(col = "km_he_z1013", diff = "Paired difference eq. 10.13 - baseline")
+)
+
+diag_results <- data.frame(km_he       = results$km_he,
+                           km_he_optc  = results$km_he_optc,
+                           km_he_z1013 = results$km_he_z1013,
+                           diff_optc   = results$km_he_optc  - results$km_he,
+                           diff_z1013  = results$km_he_z1013 - results$km_he)
+diag_labels <- setNames(c("km_he", "km_he_optc", "km_he_z1013", "diff_optc", "diff_z1013"),
+                        c(lbl_base, lbl_optc, lbl_z1013,
+                          h10_variants[["optimal centroid"]][["diff"]],
+                          h10_variants[["Zhang eq. 10.13 as printed"]][["diff"]]))
+h10_summary <- summarize_accuracy(diag_results, diag_labels)        # H4
+knitr::kable(h10_summary, digits = 4, caption = "DIAGNOSTIC (H10) — not the baseline")
+write_diag_csv(h10_summary, "h10_centroid_R.csv")
+
+if (has_zhang_ref) {
+  zr_he <- zhang_ref$accuracy[zhang_ref$accuracy$Algorithm == "K-Means + Hellinger", ]
+  h10_zhang <- data.frame(Algorithm      = c(lbl_base, lbl_optc, lbl_z1013),
+                          Zhang_Accuracy = zr_he$Zhang_Accuracy,
+                          Zhang_SE       = zr_he$Zhang_SE,
+                          stringsAsFactors = FALSE)
+  h10_vs_zhang <- compare_with_zhang(h10_summary, h10_zhang)       # H6
+  knitr::kable(h10_vs_zhang, digits = 4,
+               caption = "DIAGNOSTIC (H10) vs Zhang (2017), Table 9.1, p. 49 — not the baseline")
+  write_diag_csv(h10_vs_zhang, "h10_centroid_vs_zhang_R.csv")
+}
+
+h10_paired <- do.call(rbind, lapply(names(h10_variants), function(v) {
+  pw <- paired_wins(results$km_he, results[[h10_variants[[v]][["col"]]]])   # H5
+  data.frame(Variant = v, n = pw$n, baseline_better = pw$fr_wins, ties = pw$ties,
+             diag_better = pw$eu_wins, stringsAsFactors = FALSE)
+}))
+knitr::kable(h10_paired, caption = "DIAGNOSTIC (H10) paired: baseline vs diagnostic")
+write_diag_csv(h10_paired, "h10_centroid_paired_R.csv")
+```

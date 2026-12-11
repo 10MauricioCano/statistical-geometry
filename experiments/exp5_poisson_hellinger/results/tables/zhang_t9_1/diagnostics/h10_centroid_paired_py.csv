@@ -1,0 +1,4 @@
+# DIAGNOSTIC (H10) — not the baseline
+Variant,n,baseline_better,ties,diag_better
+optimal centroid,100,21,4,75
+Zhang eq. 10.13 as printed,100,72,8,20

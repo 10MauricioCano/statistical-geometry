@@ -260,29 +260,37 @@ Open discrepancy: both K-Means rows are above Zhang and outside 2 SE in R and Py
 ### Exp 5 — Clustering Poisson with Hellinger
 **Branch**: `exp5-poisson-hellinger`  |  Requires: exp1 (Hellinger)
 
-**Parameters (Zhang Section 9)**:
-- k=3, λ1=6, λ2=8, λ3=10; t=100, n=30, 100 replications
-- Truncate Poisson support at max observed value + buffer
+**Parameters (Zhang Sec. 9.1, p. 49)**:
+- k=3, t=100, n=30, 100 replications, seed 42 (argument of `run_replications`)
+- True params, scenario `zhang_t9_1`: λ1=6, λ2=8, λ3=10; each distribution is its empirical pmf over `0..M`, `M` = maximum observed in the replication (H3)
 
-**Expected accuracy (Table 9.1)**:
-| Algorithm | Accuracy |
-|-----------|----------|
-| Hierarchical + Hellinger | 0.792 ± 0.010 |
-| Hierarchical + Euclidean | 0.674 ± 0.008 |
-| K-Means + Hellinger      | 0.922 ± 0.004 |
-| K-Means + Euclidean      | 0.901 ± 0.004 |
+**Accuracy — `zhang_t9_1` vs Zhang Table 9.1, p. 49 (seed 42, 100 reps; H6)**:
 
-Also produce: MDS plot projecting distributions to 2D using Hellinger distance matrix.
+| Algorithm | Zhang (Table 9.1) | R | z_R | Python | z_Py | Within 2 SE (R / Py) |
+|-----------|-------------------|---|-----|--------|------|----------------------|
+| Hierarchical + Hellinger | 0.7920 ± 0.0100 | 0.7993 ± 0.0087 | +0.55 | 0.8118 ± 0.0084 | +1.52 | yes / yes |
+| Hierarchical + Euclidean | 0.6740 ± 0.0080 | 0.7016 ± 0.0087 | +2.33 | 0.6875 ± 0.0086 | +1.14 | no / yes |
+| K-Means + Hellinger | 0.9220 ± 0.0040 | 0.9318 ± 0.0018 | +2.24 | 0.9348 ± 0.0015 | +2.99 | no / no |
+| K-Means + Euclidean | 0.9010 ± 0.0040 | 0.9066 ± 0.0020 | +1.25 | 0.9034 ± 0.0023 | +0.52 | yes / yes |
+
+**Paired wins — `zhang_t9_1` vs Zhang pp. 49–50 (H5)**:
+
+| Method | Zhang (pp. 49–50) | R wins / ties / losses | z_R | Python wins / ties / losses | z_Py | Within 2 SE (R / Py) |
+|--------|-------------------|------------------------|-----|-----------------------------|------|----------------------|
+| K-Means | 76/100 | 82 / 5 / 13 | +1.04 | 90 / 3 / 7 | +2.68 | yes / no |
+| Hierarchical | 83/100 | 78 / 5 / 17 | -0.89 | 83 / 2 / 15 | +0.00 | yes / yes |
+
+R–Python parity (M7), zhang_t9_1: max |z| = 1.24 in accuracy (K-Means + Hellinger) and 1.64 in paired wins (K-Means); all within 2 SE.
+
+H10 diagnostic (centroid of K-Means + Hellinger, opt-in, in `results/tables/zhang_t9_1/diagnostics/`): optimal centroid discarded (z_R = +4.95, z_Py = +5.14); eq. 10.13 as printed partial but inconclusive (z_R = -7.41, z_Py = -1.09; R–Python parity z = +7.19).
+
+Open discrepancy: K-Means + Hellinger is above Zhang and outside 2 SE in R and Python (z_R = +2.24, z_Py = +2.99); see the exp5 README.
 
 ---
 
 ### Exp 6 — Convergence of K-Means with Hellinger
-**Branch**: `exp6-convergence`  |  Requires: exp5
 
-1. Plot objective function F vs. iteration — must decrease monotonically and plateau
-2. Record iterations to convergence across replications
-3. Verify Hellinger centroid formula (Zhang eq.10.12): `z*_t = 2*sum(a_j * sqrt(x_jt)) / sum(a_j)`
-4. Compare convergence speed: Hellinger vs Euclidean k-means
+Out of scope: Zhang (2017) Ch. 10 is a proof without empirical results; note eq. 10.11–10.13 algebra error (see exp5 README).
 
 ---
 
@@ -381,8 +389,8 @@ Milestones on `main`: v0.1 (exp1), v0.2 (exp2+3), v0.3 (exp4), v1.0 (exp5+6).
 | exp2 | ✅ | ✅ | ✅ | Matches Zhang Table 8.1 (all 4 within 2 SE, R and Python); H9 sensitivity does not change it |
 | exp3 | ✅ | ✅ | ✅ | Matches Zhang Table 8.2 (all 4 within 2 SE, R and Python); wins vs p. 42 within 2 SE |
 | exp4 | ✅ | ✅ | ⚠️ | Hierarchical matches Table 8.3; K-Means outside 2 SE in R and Python (open discrepancy; single-start diagnostic does not explain it) |
-| exp5 | 🔲 | 🔲 | 🔲 | |
-| exp6 | 🔲 | 🔲 | 🔲 | |
+| exp5 | ✅ | ✅ | ⚠️ | Table 9.1: K-Means + Hellinger outside 2 SE in R and Python (open discrepancy; H10 centroid diagnostic does not explain it) |
+| exp6 | — | — | — | Out of scope (Ch. 10 is theoretical) |
 
 ---
 

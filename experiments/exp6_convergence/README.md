@@ -1,30 +1,12 @@
-# Exp 6 — Convergencia y optimalidad de k-means con Hellinger
+# Exp 6 — Convergence of K-Means with Hellinger
 
-## Objetivo
+**Status: Out of scope — Zhang (2017) Ch. 10 is a proof without empirical results**
 
-Verificar empíricamente (y repasar la demostración teórica) de que
-el k-means con distancia Hellinger sobre distribuciones de Poisson
-converge a un mínimo local, no solo a una solución parcialmente óptima.
+Zhang (2017), Ch. 10, argues that K-Means with the Hellinger distance converges
+to a local minimum (via the partial-optimality result of Selim and Ismail); it
+reports no experiments, so there is nothing to replicate.
 
-## Contexto teórico (Zhang, 2017, Capítulo 10)
-
-El resultado clave es el Teorema 1 (Selim e Ismail, 1984):
-si $(W^*, Z^*)$ es una solución parcialmente óptima y $A(W^*)$ es
-un singleton, entonces $W^*$ es un mínimo local.
-
-Zhang demuestra que la condición de singleton se satisface para el
-centroide de Hellinger (ecuación 10.12), lo que garantiza convergencia
-a mínimo local.
-
-## Verificación empírica
-
-- Trazar la evolución de la función objetivo $F$ por iteración
-- Confirmar convergencia en número finito de pasos
-- Comparar número de iteraciones hasta convergencia: Hellinger vs Euclidiana
-
-## Archivos
-
-- `R/convergence.R`
-- `python/convergence.py`
-- `notebooks/convergence_analysis.ipynb`
-- `results/`
+Note: Zhang (2017), eqs. 10.11–10.13 (pp. 56–57), drop a factor 2 in the
+derivative (so z is multiplied by 4) and omit `sum(z) = 1`. The correct
+Hellinger centroid, and an opt-in diagnostic that tests both centroids, are in
+the exp5 README (`../exp5_poisson_hellinger/README.md`).
