@@ -29,10 +29,27 @@ hellinger_to_centers <- function(P, centers) {
 
 # --- K-Means with Hellinger distance -----------------------------------------
 
-kmeans_hellinger <- function(P, k, max_iter = 100L, n_init = 10L) {
+hellinger_centroid <- function(P_cluster, centroid = c("mean", "optimal", "eq10_13")) {
+  # Centroid of the rows of P_cluster (one cluster's pmfs).
+  #   "mean"    : baseline, mean of the rows (decision H10; Zhang 2017, eq. 6.2, p. 28).
+  #   "optimal" : H10 diagnostic, Hellinger-optimal centroid on the simplex:
+  #               z_t = c_t^2 / sum_s c_s^2, c_t = mean of sqrt(p_jt) over the members.
+  #   "eq10_13" : H10 diagnostic, Zhang (2017) eq. 10.13, p. 57, as printed:
+  #               z_t = (2 * c_t)^2 = (2 * sum_j sqrt(x_jt) / m)^2, NOT normalised.
+  centroid <- match.arg(centroid)
+  if (centroid == "mean") return(colMeans(P_cluster))
+  c_t <- colMeans(sqrt(P_cluster))
+  if (centroid == "optimal") return(c_t^2 / sum(c_t^2))
+  (2 * c_t)^2
+}
+
+kmeans_hellinger <- function(P, k, max_iter = 100L, n_init = 10L,
+                             centroid = c("mean", "optimal", "eq10_13")) {
   # Assignment: nearest centroid by Hellinger distance. Centroid update: mean of
-  # the rows of the cluster (decision H10; Zhang 2017, eq. 6.2, p. 28).
+  # the rows of the cluster (decision H10; Zhang 2017, eq. 6.2, p. 28); the
+  # "optimal" and "eq10_13" centroids exist only for the H10 diagnostic.
   # Best of n_init random restarts (lowest within-cluster sum of squared distances, H^2).
+  centroid     <- match.arg(centroid)
   n            <- nrow(P)
   best_labels  <- NULL
   best_inertia <- Inf
@@ -54,7 +71,7 @@ kmeans_hellinger <- function(P, k, max_iter = 100L, n_init = 10L) {
       for (cl in seq_len(k)) {
         mask <- labels == cl
         if (any(mask)) {
-          centers[cl, ] <- colMeans(P[mask, , drop = FALSE])
+          centers[cl, ] <- hellinger_centroid(P[mask, , drop = FALSE], centroid)
         }
       }
     }
@@ -95,10 +112,12 @@ match_accuracy_k3 <- function(true_labels, pred_labels) {
 # --- Monte Carlo replication driver ------------------------------------------
 
 # Defaults are evaluated at call time and require R/scenarios.R to be sourced.
+# diag_h10 (default FALSE = off): H10 diagnostic, see below.
 run_replications <- function(lambda_list = SCENARIOS[[DEFAULT_SCENARIO]]$lambda_list,
                               k = 3L, t = 100L, n = 30L, n_rep = 100L,
-                              hclust_method = "complete", seed = 42L) {
-  stopifnot(length(lambda_list) == k)
+                              hclust_method = "complete", seed = 42L,
+                              diag_h10 = FALSE) {
+  stopifnot(length(lambda_list) == k, is.logical(diag_h10), length(diag_h10) == 1L)
   set.seed(seed)
   results <- vector("list", n_rep)
 
@@ -111,6 +130,18 @@ run_replications <- function(lambda_list = SCENARIOS[[DEFAULT_SCENARIO]]$lambda_
 
     km_he <- kmeans_hellinger(dat$P, k = k)
     km_eu <- kmeans(dat$P, centers = k, nstart = 10L)$cluster
+
+    # H10 diagnostic: Hellinger-optimal centroid on the simplex
+    # (km_he_optc) and Zhang's printed eq. 10.13, which has an algebra error, factor 4
+    # (km_he_z1013); never replaces the baseline (eq. 6.2 mean centroid).
+    # Same data (same P); the RNG state is saved once before both extra calls and
+    # restored right after them, so the baseline random sequence is unchanged.
+    if (diag_h10) {
+      saved_seed  <- get(".Random.seed", envir = .GlobalEnv)
+      km_he_optc  <- kmeans_hellinger(dat$P, k = k, centroid = "optimal")
+      km_he_z1013 <- kmeans_hellinger(dat$P, k = k, centroid = "eq10_13")
+      assign(".Random.seed", saved_seed, envir = .GlobalEnv)
+    }
     hc_he <- hclust_custom(he_dist, k = k, method = hclust_method)
     hc_eu <- hclust_custom(eu_dist, k = k, method = hclust_method)
 
@@ -121,6 +152,10 @@ run_replications <- function(lambda_list = SCENARIOS[[DEFAULT_SCENARIO]]$lambda_
       hc_he       = match_accuracy_k3(true_labels, hc_he),
       hc_eu       = match_accuracy_k3(true_labels, hc_eu)
     )
+    if (diag_h10) {
+      results[[r]]$km_he_optc  <- match_accuracy_k3(true_labels, km_he_optc)
+      results[[r]]$km_he_z1013 <- match_accuracy_k3(true_labels, km_he_z1013)
+    }
   }
 
   do.call(rbind, results)

@@ -64,4 +64,25 @@ cat(sprintf("  max |rowSums(P) - 1| = %.3e; padding 5 zero columns: max change H
 stopifnot(row_err < 1e-12, d_pad_he == 0, d_pad_eu == 0)
 ok("c) H3: rows of P sum to 1; zero columns appended leave both distance matrices unchanged")
 
+# d) H10: centroids of a small fixed cluster
+P_c <- rbind(c(0.10, 0.20, 0.30, 0.40, 0.00),
+             c(0.00, 0.50, 0.25, 0.25, 0.00),
+             c(0.20, 0.20, 0.20, 0.20, 0.20),
+             c(0.05, 0.15, 0.40, 0.30, 0.10))
+sum_h2 <- function(z) sum(hellinger_to_centers(P_c, matrix(z, nrow = 1L))^2)
+z_opt  <- hellinger_centroid(P_c, "optimal")
+z_mean <- hellinger_centroid(P_c, "mean")
+z_1013 <- hellinger_centroid(P_c, "eq10_13")
+set.seed(1013)
+rand_h2 <- vapply(seq_len(1000L), function(i) { e <- rexp(ncol(P_c)); sum_h2(e / sum(e)) }, numeric(1))
+cat(sprintf("  optimal: sum(z) = %.17g, sum H^2 = %.10f; eq. 6.2 mean: sum H^2 = %.10f; min over 1000 random simplex points = %.10f\n",
+            sum(z_opt), sum_h2(z_opt), sum_h2(z_mean), min(rand_h2)))
+cat(sprintf("  eq. 10.13: sum(z) = %.6f; identical to 4 * colMeans(sqrt(P_c))^2: %s\n",
+            sum(z_1013), identical(z_1013, 4 * colMeans(sqrt(P_c))^2)))
+stopifnot(abs(sum(z_opt) - 1) < 1e-12,
+          sum_h2(z_opt) <= sum_h2(z_mean),
+          all(sum_h2(z_opt) <= rand_h2),
+          identical(z_1013, 4 * colMeans(sqrt(P_c))^2))
+ok("d) H10: optimal centroid sums to 1 and minimises sum H^2 (vs eq. 6.2 mean and 1000 random simplex points); eq. 10.13 == 4 * mean(sqrt(x))^2 exactly")
+
 cat("ALL TESTS PASSED\n")

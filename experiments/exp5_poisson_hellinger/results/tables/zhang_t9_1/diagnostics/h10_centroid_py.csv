@@ -1,0 +1,7 @@
+# DIAGNOSTIC (H10) — not the baseline
+Algorithm,Accuracy,SE,Replicated
+"K-Means + Hellinger (baseline, eq. 6.2 mean)",0.9347666666666666,0.001511092542963756,0.935 ± 0.002
+"K-Means + Hellinger (diagnostic, optimal centroid)",0.9438,0.0014054727088611625,0.944 ± 0.001
+"K-Means + Hellinger (diagnostic, Zhang eq. 10.13 as printed)",0.9167000000000001,0.002785844851673942,0.917 ± 0.003
+Paired difference optimal - baseline,0.009033333333333326,0.0013668309008652252,0.009 ± 0.001
+Paired difference eq. 10.13 - baseline,-0.018066666666666672,0.00286124300961049,-0.018 ± 0.003

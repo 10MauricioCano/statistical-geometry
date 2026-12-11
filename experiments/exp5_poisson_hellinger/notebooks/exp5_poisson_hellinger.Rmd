@@ -7,6 +7,7 @@ output:
     theme: flatly
 params:
   scenario: "zhang_t9_1"
+  diag_h10: false   # H10 diagnostic (opt-in): optimal and eq. 10.13 Hellinger centroids
 ---
 
 ```{r setup, include=FALSE}
@@ -54,7 +55,8 @@ Each replication generates $k \times t = `r k * t`$ empirical distributions.
 ```{r run, cache=FALSE}
 results <- run_replications(
   lambda_list,
-  k = k, t = t, n = n, n_rep = n_rep, seed = seed
+  k = k, t = t, n = n, n_rep = n_rep, seed = seed,
+  diag_h10 = isTRUE(params$diag_h10)   # FALSE = off (baseline only)
 )
 ```
 
@@ -133,7 +135,9 @@ cat(sprintf("Scenario `%s` has no Zhang reference (not a replication); no compar
 ```{r save}
 out_dir <- file.path("../results/tables", params$scenario)
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-write.csv(results,    file.path(out_dir, "replication_results_R.csv"), row.names = FALSE)
+baseline_cols <- setdiff(names(results), c("km_he_optc", "km_he_z1013"))   # diagnostic never in baseline CSV
+write.csv(results[, baseline_cols], file.path(out_dir, "replication_results_R.csv"),
+          row.names = FALSE)
 write.csv(summary_df, file.path(out_dir, "accuracy_summary_R.csv"),    row.names = FALSE)
 write.csv(wins_df,    file.path(out_dir, "paired_wins_R.csv"),         row.names = FALSE)
 if (has_zhang_ref) {
@@ -141,4 +145,61 @@ if (has_zhang_ref) {
   write.csv(wins_zhang_df, file.path(out_dir, "wins_zhang_R.csv"),       row.names = FALSE)
 }
 cat(sprintf("Results written to results/tables/%s/\n", params$scenario))
+```
+
+```{r h10-diagnostic, eval=isTRUE(params$diag_h10)}
+# H10 diagnostic: Hellinger-optimal centroid on the simplex (km_he_optc) and
+# Zhang's printed eq. 10.13, which has an algebra error, factor 4 (km_he_z1013);
+# never replaces the baseline (eq. 6.2 mean centroid). Written only to diagnostics/.
+diag_dir <- file.path(out_dir, "diagnostics")
+dir.create(diag_dir, recursive = TRUE, showWarnings = FALSE)
+
+write_diag_csv <- function(df, name) {
+  con <- file(file.path(diag_dir, name), "w", encoding = "UTF-8")
+  on.exit(close(con))
+  writeLines("# DIAGNOSTIC (H10) — not the baseline", con)
+  write.csv(df, con, row.names = FALSE)
+}
+
+lbl_base  <- "K-Means + Hellinger (baseline, eq. 6.2 mean)"
+lbl_optc  <- "K-Means + Hellinger (diagnostic, optimal centroid)"
+lbl_z1013 <- "K-Means + Hellinger (diagnostic, Zhang eq. 10.13 as printed)"
+# Variant -> (diagnostic column, paired-difference label)
+h10_variants <- list(
+  "optimal centroid"           = c(col = "km_he_optc",  diff = "Paired difference optimal - baseline"),
+  "Zhang eq. 10.13 as printed" = c(col = "km_he_z1013", diff = "Paired difference eq. 10.13 - baseline")
+)
+
+diag_results <- data.frame(km_he       = results$km_he,
+                           km_he_optc  = results$km_he_optc,
+                           km_he_z1013 = results$km_he_z1013,
+                           diff_optc   = results$km_he_optc  - results$km_he,
+                           diff_z1013  = results$km_he_z1013 - results$km_he)
+diag_labels <- setNames(c("km_he", "km_he_optc", "km_he_z1013", "diff_optc", "diff_z1013"),
+                        c(lbl_base, lbl_optc, lbl_z1013,
+                          h10_variants[["optimal centroid"]][["diff"]],
+                          h10_variants[["Zhang eq. 10.13 as printed"]][["diff"]]))
+h10_summary <- summarize_accuracy(diag_results, diag_labels)        # H4
+knitr::kable(h10_summary, digits = 4, caption = "DIAGNOSTIC (H10) — not the baseline")
+write_diag_csv(h10_summary, "h10_centroid_R.csv")
+
+if (has_zhang_ref) {
+  zr_he <- zhang_ref$accuracy[zhang_ref$accuracy$Algorithm == "K-Means + Hellinger", ]
+  h10_zhang <- data.frame(Algorithm      = c(lbl_base, lbl_optc, lbl_z1013),
+                          Zhang_Accuracy = zr_he$Zhang_Accuracy,
+                          Zhang_SE       = zr_he$Zhang_SE,
+                          stringsAsFactors = FALSE)
+  h10_vs_zhang <- compare_with_zhang(h10_summary, h10_zhang)       # H6
+  knitr::kable(h10_vs_zhang, digits = 4,
+               caption = "DIAGNOSTIC (H10) vs Zhang (2017), Table 9.1, p. 49 — not the baseline")
+  write_diag_csv(h10_vs_zhang, "h10_centroid_vs_zhang_R.csv")
+}
+
+h10_paired <- do.call(rbind, lapply(names(h10_variants), function(v) {
+  pw <- paired_wins(results$km_he, results[[h10_variants[[v]][["col"]]]])   # H5
+  data.frame(Variant = v, n = pw$n, baseline_better = pw$fr_wins, ties = pw$ties,
+             diag_better = pw$eu_wins, stringsAsFactors = FALSE)
+}))
+knitr::kable(h10_paired, caption = "DIAGNOSTIC (H10) paired: baseline vs diagnostic")
+write_diag_csv(h10_paired, "h10_centroid_paired_R.csv")
 ```
