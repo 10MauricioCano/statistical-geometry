@@ -186,23 +186,24 @@ Required sanity checks:
 ---
 
 ### Exp 2 — Clustering Univariate Gaussians, k=2
-**Branch**: `exp2-clustering-k2`  |  Requires: exp1
+**Branch**: `exp2-alineacion`  |  Requires: exp1
 
-**Files**: `R/data_generation.R` (stub exists) + `R/clustering_k2.R` (main experiment); `python/clustering_k2.py`.
+**Parameters (Zhang Sec. 8.1, p. 39)**:
+- k=2, t=100, n=30, 100 replications, seed 42 (argument of `run_replications`)
+- True params, scenario `zhang_t8_1`: (μ1,σ1)=(1,1.5) and (μ2,σ2)=(2,1.5)
 
-**Parameters (Zhang Table 8.1)**:
-- k=2, t=100 distributions/cluster, n=30 samples/distribution, 100 replications
-- True params: (μ1,σ1)=(1,1.5) and (μ2,σ2)=(2,1.5)
+**Accuracy — `zhang_t8_1` vs Zhang Table 8.1, p. 39 (seed 42, 100 reps; H6)**:
 
-**Accuracy (Zhang Table 8.1 vs replicated, seed=42, 100 reps)**:
-| Algorithm | Zhang (2017) | Replicated |
-|-----------|--------------|------------|
-| K-Means + Fisher-Rao      | 0.965 ± 0.001 | 0.966 ± 0.001 |
-| K-Means + Euclidean       | 0.965 ± 0.010 | 0.966 ± 0.001 |
-| Hierarchical + Fisher-Rao | 0.904 ± 0.006 | 0.916 ± 0.006 |
-| Hierarchical + Euclidean  | 0.922 ± 0.006 | 0.916 ± 0.007 |
+| Algorithm | Zhang (Table 8.1) | R | z_R | Python | z_Py | Within 2 SE (R / Py) |
+|-----------|-------------------|---|-----|--------|------|----------------------|
+| Hierarchical + Fisher-Rao | 0.9040 ± 0.0060 | 0.9162 ± 0.0059 | +1.45 | 0.9115 ± 0.0069 | +0.82 | yes / yes |
+| Hierarchical + Euclidean | 0.9220 ± 0.0060 | 0.9160 ± 0.0073 | -0.64 | 0.9205 ± 0.0062 | -0.17 | yes / yes |
+| K-Means + Fisher-Rao | 0.9650 ± 0.0010 | 0.9657 ± 0.0014 | +0.38 | 0.9651 ± 0.0012 | +0.06 | yes / yes |
+| K-Means + Euclidean | 0.9650 ± 0.0100 | 0.9658 ± 0.0014 | +0.08 | 0.9652 ± 0.0013 | +0.02 | yes / yes |
 
-K-Means values match exactly. Hierarchical is ~1% higher with FR/Euclidean ordering swapped — consistent with Monte Carlo variance and possibly a different linkage method in the original (we use `complete`).
+H9 (sensitivity, in `results/tables/zhang_t8_1/diagnostics/`): Table 8.1 prints K-Means + Euclidean as 0.965 ± 0.01, likely a typo for 0.001; with Zhang_SE = 0.001 (sensitivity, not the official comparison) z_R = +0.49, z_Py = +0.12, still within 2 SE.
+
+H2 (single-linkage diagnostic): not triggered: hierarchical rows within 2 SE.
 
 ---
 
@@ -377,7 +378,7 @@ Milestones on `main`: v0.1 (exp1), v0.2 (exp2+3), v0.3 (exp4), v1.0 (exp5+6).
 | Exp | R impl | Python impl | Results match Zhang | Notes |
 |-----|--------|-------------|---------------------|-------|
 | exp1 | ✅ | ✅ | ✅ | Merged to main (v0.1) |
-| exp2 | ✅ | ✅ | ✅ | Results match Zhang Table 8.1 |
+| exp2 | ✅ | ✅ | ✅ | Matches Zhang Table 8.1 (all 4 within 2 SE, R and Python); H9 sensitivity does not change it |
 | exp3 | ✅ | ✅ | ✅ | Matches Zhang Table 8.2 (all 4 within 2 SE, R and Python); wins vs p. 42 within 2 SE |
 | exp4 | ✅ | ✅ | ⚠️ | Hierarchical matches Table 8.3; K-Means outside 2 SE in R and Python (open discrepancy; single-start diagnostic does not explain it) |
 | exp5 | 🔲 | 🔲 | 🔲 | |
