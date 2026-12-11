@@ -234,22 +234,25 @@ R–Python parity (M7), zhang_t8_2: max |z| = 1.15 in accuracy (K-Means + Fisher
 ---
 
 ### Exp 4 — Clustering Bivariate Gaussians, k=3
-**Branch**: `exp4-clustering-bivariate`  |  Requires: exp1 (bivariate formula)
+**Branch**: `exp4-alineacion`  |  Requires: exp1 (bivariate formula)
 
-**Parameters (Zhang Section 8.3)**:
-- k=3, t=100, n=30, 100 replications
-- True params: (μ,σ1,σ2) = (1,1,2), (1.5,1.5,2.5), (2,2,3)
+**Parameters (Zhang Sec. 8.3, p. 43)**:
+- k=3, t=100, n=30, 100 replications, seed 42 (argument of `run_replications`)
+- True params, scenario `zhang_t8_3`: (μ,σ1,σ2) = (1.0, 1.0, 2.0), (1.5, 1.5, 2.5), (2.0, 2.0, 3.0)
 - Diagonal covariance Σ = diag(σ1², σ2²), same μ for both components
 
-**Accuracy (Zhang Table 8.3 vs replicated, seed=42, 100 reps)**:
-| Algorithm | Zhang (2017) | Replicated (R) |
-|-----------|--------------|----------------|
-| K-Means + Fisher-Rao      | 0.937 ± 0.001 | 0.941 ± 0.001 |
-| K-Means + Euclidean       | 0.877 ± 0.003 | 0.911 ± 0.002 |
-| Hierarchical + Fisher-Rao | 0.860 ± 0.008 | 0.849 ± 0.009 |
-| Hierarchical + Euclidean  | 0.716 ± 0.012 | 0.733 ± 0.013 |
+**Accuracy — `zhang_t8_3` vs Zhang Table 8.3, p. 45 (seed 42, 100 reps; H6)**:
 
-K-Means FR and both Hierarchical values match Zhang closely. Fisher-Rao advantage large (~13% for HC). Python mirrors R within ~0.01.
+| Algorithm | Zhang (Table 8.3) | R | z_R | Python | z_Py | Within 2 SE (R / Py) |
+|-----------|-------------------|---|-----|--------|------|----------------------|
+| Hierarchical + Fisher-Rao | 0.8600 ± 0.0080 | 0.8487 ± 0.0090 | -0.94 | 0.8572 ± 0.0091 | -0.23 | yes / yes |
+| Hierarchical + Euclidean | 0.7160 ± 0.0120 | 0.7329 ± 0.0128 | +0.96 | 0.7176 ± 0.0125 | +0.09 | yes / yes |
+| K-Means + Fisher-Rao | 0.9370 ± 0.0010 | 0.9413 ± 0.0014 | +2.50 | 0.9431 ± 0.0014 | +3.53 | no / no |
+| K-Means + Euclidean | 0.8770 ± 0.0030 | 0.9110 ± 0.0020 | +9.40 | 0.9112 ± 0.0022 | +9.15 | no / no |
+
+D-A diagnostic (single start in both k-means, opt-in, in `results/tables/zhang_t8_3/diagnostics/`): discarded — K-Means + Euclidean stays outside 2 SE with a single start (z_R = +9.15, z_Py = +8.92) and no paired difference is distinguishable from zero.
+
+Open discrepancy: both K-Means rows are above Zhang and outside 2 SE in R and Python; ruled out: knitr cache, Monte Carlo variance, a single language, Python bugs, number of starts (see the exp4 README).
 
 ---
 
@@ -376,7 +379,7 @@ Milestones on `main`: v0.1 (exp1), v0.2 (exp2+3), v0.3 (exp4), v1.0 (exp5+6).
 | exp1 | ✅ | ✅ | ✅ | Merged to main (v0.1) |
 | exp2 | ✅ | ✅ | ✅ | Results match Zhang Table 8.1 |
 | exp3 | ✅ | ✅ | ✅ | Matches Zhang Table 8.2 (all 4 within 2 SE, R and Python); wins vs p. 42 within 2 SE |
-| exp4 | ✅ | ✅ | ✅ | Matches Zhang Table 8.3; FR advantage ~13% for HC, ~3% for KM |
+| exp4 | ✅ | ✅ | ⚠️ | Hierarchical matches Table 8.3; K-Means outside 2 SE in R and Python (open discrepancy; single-start diagnostic does not explain it) |
 | exp5 | 🔲 | 🔲 | 🔲 | |
 | exp6 | 🔲 | 🔲 | 🔲 | |
 
