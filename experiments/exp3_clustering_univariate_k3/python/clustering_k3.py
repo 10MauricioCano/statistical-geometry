@@ -370,10 +370,17 @@ if __name__ == "__main__":
     args     = parser.parse_args()
     scenario = get_scenario(args.scenario)
 
+    family   = scenario.get("family", "normal")   # absent = "normal"
+    q        = scenario.get("q")                   # absent = None
+
     print(f"Scenario {args.scenario}: {scenario['description']}")
+    if family == "qgauss":
+        print(f"Data: family = {family}, q = {q:g} (variance-matched; phase 1b extension, "
+              "not a replication of Zhang 2017)")
     print("Running Monte Carlo replications (k=3, t=100, n=30)…")
     results = run_replications(scenario["mu_list"], scenario["sigma_list"],
-                               km_eu_nstart_diag=args.diag_km_eu_nstart)
+                               km_eu_nstart_diag=args.diag_km_eu_nstart,
+                               family=family, q=q)
     summary = summarize_accuracy(results, ALGORITHMS)   # decision H4 (experiments/common)
     wins    = paired_wins_table(results)                 # decision H5 (experiments/common)
     zhang_ref = scenario["zhang_reference"]              # None: not a replication

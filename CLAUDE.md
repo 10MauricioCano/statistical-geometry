@@ -240,6 +240,8 @@ R–Python parity (M7), zhang_t8_2: max |z| = 1.15 in accuracy (K-Means + Fisher
 
 **Extension `ext_mu123`** (own extension, not a replication): Fisher-Rao beats Euclidean in mean accuracy for both methods in R and Python; per-replication wins/ties/losses (K-Means, Hierarchical) are in `results/tables/ext_mu123/paired_wins_{R,py}.csv` and in the exp3 README.
 
+**Extension `ext_qgauss_q03` / `ext_qgauss_q07` / `ext_qgauss_q15`** (phase 1b, own extension, NOT a Zhang replication): q-Gaussian data (q = 0.3, 0.7, 1.5) with the `zhang_t8_2` parameters, variance-matched; estimators, distances and reporting unchanged; loop `run_ext_qgauss()`, summary `results/tables/ext_qgauss_summary_{R,py}.csv` with `zhang_t8_2` as the q = 1 reference. Reading criterion fixed before running: category of `z_diff` (paired Fisher-Rao − Euclidean) with the inclusive `1e-9` slack, same category in R and in Python. Result: the Fisher-Rao advantage is maintained for every q and both methods in R and Python. R–Python parity (M7): max |z| = 1.55 (q = 0.7, K-Means, acc_fr); same category in 8 of 8 rows. Tables in the exp3 README.
+
 ---
 
 ### Exp 4 — Clustering Bivariate Gaussians, k=3
@@ -396,6 +398,7 @@ Milestones on `main`: v0.1 (exp1), v0.2 (exp2+3), v0.3 (exp4), v1.0 (exp5+6).
 | exp1 | ✅ | ✅ | ✅ | Merged to main (v0.1) |
 | exp2 | ✅ | ✅ | ✅ | Matches Zhang Table 8.1 (all 4 within 2 SE, R and Python); H9 sensitivity does not change it |
 | exp3 | ✅ | ✅ | ✅ | Matches Zhang Table 8.2 (all 4 within 2 SE, R and Python); wins vs p. 42 within 2 SE |
+| exp3 ext (phase 1b) | ✅ | ✅ | n/a | q-Gaussian extension, not a Zhang replication: Fisher-Rao advantage maintained for q = 0.3, 0.7, 1.5 in R and Python |
 | exp4 | ✅ | ✅ | ⚠️ | Hierarchical matches Table 8.3; K-Means outside 2 SE in R and Python (open discrepancy; single-start diagnostic does not explain it) |
 | exp5 | ✅ | ✅ | ⚠️ | Table 9.1: K-Means + Hellinger outside 2 SE in R and Python (open discrepancy; H10 centroid diagnostic does not explain it) |
 | exp6 | — | — | — | Out of scope (Ch. 10 is theoretical) |

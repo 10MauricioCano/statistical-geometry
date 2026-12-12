@@ -5,6 +5,8 @@
 # Reference: Zhang (2017) Ch.8.2, p.41, Table 8.2
 # ============================================================
 # Data definitions only — no I/O, no RNG. Tuples so they are safe as defaults.
+# Optional keys "family" and "q": absent means family = "normal" and q = None
+# (zhang_t8_2, ext_mu123).
 
 SCENARIOS: dict[str, dict] = {
     # Zhang 2017, Ch. 8.2, p. 41, Table 8.2 — replication target.
@@ -36,6 +38,22 @@ SCENARIOS: dict[str, dict] = {
         "zhang_reference": None,  # not a replication: no Zhang values to compare against
     },
 }
+
+# Own extension (phase 1b) — NOT a replication of Zhang: q-Gaussian data with the
+# zhang_t8_2 parameters, variance-matched (sigma_list stays the true SD; decisions
+# E1, E3). One named scenario per q (decision E5); this loop is the only place the
+# q values are defined.
+for _q in (0.3, 0.7, 1.5):
+    SCENARIOS[f"ext_qgauss_q{round(10 * _q):02d}"] = {
+        "mu_list":     SCENARIOS["zhang_t8_2"]["mu_list"],
+        "sigma_list":  SCENARIOS["zhang_t8_2"]["sigma_list"],
+        "family":      "qgauss",
+        "q":           _q,
+        "description": ("own extension (phase 1b), not a replication of Zhang (2017): "
+                        f"q-Gaussian, q = {_q:g}, variance-matched, zhang_t8_2 parameters"),
+        "zhang_reference": None,  # not a replication: no Zhang values to compare against
+    }
+del _q
 
 DEFAULT_SCENARIO: str = "zhang_t8_2"
 
