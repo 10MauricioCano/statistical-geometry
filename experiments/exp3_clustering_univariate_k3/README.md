@@ -123,3 +123,85 @@ python experiments/exp3_clustering_univariate_k3/python/clustering_k3.py --scena
   - `comparison_zhang_{R,py}.csv`, `wins_zhang_{R,py}.csv` — only for scenarios with a Zhang reference
 - `results/tables/zhang_t8_2/diagnostics/` (H7, not the baseline):
   - `h7_km_eu_nstart1_{R,py}.csv`, `h7_km_eu_nstart1_vs_zhang_{R,py}.csv`, `h7_km_eu_nstart1_paired_{R,py}.csv`
+
+## Extension (phase 1b, not a replication of Zhang 2017): q-Gaussian data
+
+**Question.** Does the Fisher-Rao advantage over Euclidean (Table 8.2 setting) hold when the data are not
+Gaussian but keep the same mean and variance: lighter tails with compact support (q = 0.3, 0.7) or heavy
+tails (q = 1.5)? This is a misspecification study: the Gaussian Fisher-Rao distance on
+(`mu_hat`, `sigma_hat`) is kept.
+
+**Design.** `zhang_t8_2` parameters, k = 3, t = 100, n = 30, 100 replications, seed 42 per scenario.
+Data from `qGaussian::rqgauss` (`meth = "Box-Muller"`, `qGaussian 0.1.8`) in R and a port of the same
+algorithm in Python, with the variance-matched scale `sig = sd*sqrt((5-3q)/(3-q))`, so `sigma_list` stays
+the true standard deviation. Estimators, distances and reporting are unchanged. Scenarios
+`ext_qgauss_q03` / `ext_qgauss_q07` / `ext_qgauss_q15`, run by the loop `run_ext_qgauss()`. The reference
+q = 1 is read from the existing `zhang_t8_2` CSVs (independent samples, `rnorm` / `rng.normal` generator).
+
+**Reading criterion (fixed before running).** For each q and method, z of the paired Fisher-Rao − Euclidean
+difference (`z_diff`, the `.z_score` rule) gives the category: `maintained` if `z_diff > 2 + 1e-9`,
+`reversed` if `z_diff < -2 - 1e-9`, `no_difference` otherwise (the inclusive slack of `.within_2se`). The
+verdict requires the same category in R and in Python; otherwise it is `inconclusive`. Wins and the
+comparisons with q = 1 are descriptive.
+
+**Table 1 — accuracy and paired difference** (`results/tables/ext_qgauss_summary_{R,py}.csv`):
+
+| q | Scenario | Method | Fisher-Rao acc ± SE (R / Py) | Euclidean acc ± SE (R / Py) | FR − Eu ± SE (R / Py) | z_diff (R / Py) | Category (R / Py) | Verdict |
+|---|----------|--------|------------------------------|-----------------------------|-----------------------|-----------------|-------------------|---------|
+| 0.3 | `ext_qgauss_q03` | K-Means | 0.976 ± 0.001 / 0.978 ± 0.001 | 0.949 ± 0.001 / 0.951 ± 0.001 | 0.028 ± 0.001 / 0.028 ± 0.001 | +26.95 / +26.56 | maintained / maintained | maintained |
+| 0.3 | `ext_qgauss_q03` | Hierarchical | 0.925 ± 0.008 / 0.930 ± 0.006 | 0.860 ± 0.009 / 0.860 ± 0.010 | 0.065 ± 0.011 / 0.070 ± 0.010 | +6.05 / +6.72 | maintained / maintained | maintained |
+| 0.7 | `ext_qgauss_q07` | K-Means | 0.971 ± 0.001 / 0.973 ± 0.001 | 0.946 ± 0.001 / 0.947 ± 0.001 | 0.025 ± 0.001 / 0.026 ± 0.001 | +22.59 / +23.74 | maintained / maintained | maintained |
+| 0.7 | `ext_qgauss_q07` | Hierarchical | 0.920 ± 0.005 / 0.914 ± 0.007 | 0.865 ± 0.008 / 0.855 ± 0.009 | 0.055 ± 0.010 / 0.059 ± 0.009 | +5.76 / +6.32 | maintained / maintained | maintained |
+| 1 | `zhang_t8_2` | K-Means | 0.962 ± 0.001 / 0.960 ± 0.001 | 0.940 ± 0.001 / 0.940 ± 0.001 | 0.022 ± 0.001 / 0.020 ± 0.001 | +18.72 / +17.51 | maintained / maintained | maintained |
+| 1 | `zhang_t8_2` | Hierarchical | 0.897 ± 0.007 / 0.891 ± 0.007 | 0.846 ± 0.008 / 0.853 ± 0.008 | 0.051 ± 0.010 / 0.038 ± 0.010 | +5.25 / +3.61 | maintained / maintained | maintained |
+| 1.5 | `ext_qgauss_q15` | K-Means | 0.820 ± 0.003 / 0.825 ± 0.003 | 0.760 ± 0.005 / 0.766 ± 0.006 | 0.060 ± 0.005 / 0.060 ± 0.005 | +12.74 / +12.24 | maintained / maintained | maintained |
+| 1.5 | `ext_qgauss_q15` | Hierarchical | 0.672 ± 0.011 / 0.671 ± 0.012 | 0.464 ± 0.014 / 0.467 ± 0.014 | 0.208 ± 0.013 / 0.204 ± 0.013 | +15.58 / +15.36 | maintained / maintained | maintained |
+
+**Table 2 — paired wins per replication** (descriptive):
+
+| q | Method | FR wins / ties / Eu wins (R) | FR wins / ties / Eu wins (Py) |
+|---|--------|------------------------------|-------------------------------|
+| 0.3 | K-Means | 100 / 0 / 0 | 100 / 0 / 0 |
+| 0.3 | Hierarchical | 75 / 2 / 23 | 81 / 0 / 19 |
+| 0.7 | K-Means | 100 / 0 / 0 | 98 / 2 / 0 |
+| 0.7 | Hierarchical | 72 / 4 / 24 | 74 / 1 / 25 |
+| 1 | K-Means | 96 / 1 / 3 | 96 / 2 / 2 |
+| 1 | Hierarchical | 71 / 0 / 29 | 68 / 2 / 30 |
+| 1.5 | K-Means | 90 / 2 / 8 | 94 / 0 / 6 |
+| 1.5 | Hierarchical | 94 / 0 / 6 | 97 / 0 / 3 |
+
+**Table 3 — change vs the reference q = 1, same method** (descriptive; independent SEs):
+
+| q | Method | ddiff_vs_ref (R / Py) | z_diff_vs_ref (R / Py) | dfr_vs_ref (R / Py) | z_fr_vs_ref (R / Py) | deu_vs_ref (R / Py) | z_eu_vs_ref (R / Py) |
+|---|--------|-----------------------|------------------------|---------------------|----------------------|---------------------|----------------------|
+| 0.3 | K-Means | +0.006 / +0.007 | +3.89 / +4.80 | +0.015 / +0.018 | +11.21 / +13.94 | +0.009 / +0.011 | +4.69 / +5.93 |
+| 0.3 | Hierarchical | +0.014 / +0.033 | +0.98 / +2.21 | +0.028 / +0.039 | +2.71 / +4.00 | +0.014 / +0.006 | +1.18 / +0.51 |
+| 0.7 | K-Means | +0.004 / +0.006 | +2.25 / +3.72 | +0.009 / +0.013 | +6.76 / +9.30 | +0.006 / +0.007 | +2.88 / +3.77 |
+| 0.7 | Hierarchical | +0.004 / +0.021 | +0.28 / +1.51 | +0.023 / +0.023 | +2.68 / +2.19 | +0.019 / +0.001 | +1.74 / +0.12 |
+| 1.5 | K-Means | +0.038 / +0.039 | +7.86 / +7.87 | -0.142 / -0.135 | -42.72 / -41.68 | -0.180 / -0.174 | -31.95 / -29.72 |
+| 1.5 | Hierarchical | +0.157 / +0.166 | +9.49 / +9.83 | -0.225 / -0.220 | -17.09 / -15.41 | -0.382 / -0.386 | -24.54 / -24.52 |
+
+R–Python parity (M7): max |z| = 1.55 over acc_fr, acc_eu and diff_mean (q = 0.7, K-Means, acc_fr); same category in R and Python in 8 of 8 rows.
+
+Result: under the reading criterion, the Fisher-Rao advantage over Euclidean is maintained in R and in Python for every q tested (0.3, 0.7, 1.5) and for both methods, as at the reference q = 1.
+
+**Descriptive notes** (no causal reading):
+
+- q = 1.5: accuracy is lower than at q = 1 for both distances (Table 3, R / Py): dfr_vs_ref = -0.142 / -0.135 (K-Means) and -0.225 / -0.220 (Hierarchical); deu_vs_ref = -0.180 / -0.174 and -0.382 / -0.386. The paired difference is larger than at q = 1: ddiff_vs_ref = +0.038 / +0.039 (z +7.86 / +7.87) and +0.157 / +0.166 (z +9.49 / +9.83).
+- q = 0.3 and 0.7: dfr_vs_ref, deu_vs_ref and ddiff_vs_ref are positive for both methods in R and in Python (Table 3).
+
+**How to reproduce.**
+
+```bash
+# R: loop over the ext_qgauss_* scenarios, then the summary (prefix RSTUDIO_PANDOC=... if pandoc is not on PATH)
+Rscript -e 'exp <- normalizePath("experiments/exp3_clustering_univariate_k3"); source(file.path(exp, "..", "common", "R", "reporting.R")); source(file.path(exp, "R", "scenarios.R")); source(file.path(exp, "R", "ext_qgauss.R")); run_ext_qgauss(exp)'
+
+# Python: same loop and summary (--scenarios for a subset, --summarize-only to rebuild the summary)
+python experiments/exp3_clustering_univariate_k3/python/ext_qgauss.py
+
+# Tests
+Rscript experiments/exp3_clustering_univariate_k3/tests/test_ext_qgauss_sampler.R
+python -I experiments/exp3_clustering_univariate_k3/tests/test_ext_qgauss_sampler.py
+Rscript experiments/exp3_clustering_univariate_k3/tests/test_ext_qgauss_summary.R
+python -I experiments/exp3_clustering_univariate_k3/tests/test_ext_qgauss_summary.py
+```
