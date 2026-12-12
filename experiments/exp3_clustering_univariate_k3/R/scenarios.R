@@ -5,7 +5,8 @@
 # Reference: Zhang (2017) Ch.8.2, p.41, Table 8.2
 # ============================================================
 # Data definitions only — no I/O, no RNG. mu_list / sigma_list are lists, the
-# type run_replications() and generate_dataset() expect.
+# type run_replications() and generate_dataset() expect. Optional fields family
+# and q: absent means family = "normal" and q = NULL (zhang_t8_2, ext_mu123).
 
 SCENARIOS <- list(
   # Zhang 2017, Ch. 8.2, p. 41, Table 8.2 — replication target.
@@ -39,6 +40,24 @@ SCENARIOS <- list(
     zhang_reference = NULL   # not a replication: no Zhang values to compare against
   )
 )
+
+# Own extension (phase 1b) — NOT a replication of Zhang: q-Gaussian data with the
+# zhang_t8_2 parameters, variance-matched (sigma_list stays the true SD; decisions
+# E1, E3). One named scenario per q (decision E5); this loop is the only place the
+# q values are defined.
+SCENARIOS <- c(SCENARIOS, local({
+  qs <- c(0.3, 0.7, 1.5)
+  ext <- lapply(qs, function(q) list(
+    mu_list     = SCENARIOS$zhang_t8_2$mu_list,
+    sigma_list  = SCENARIOS$zhang_t8_2$sigma_list,
+    family      = "qgauss",
+    q           = q,
+    description = sprintf(paste0("own extension (phase 1b), not a replication of Zhang (2017): ",
+                                 "q-Gaussian, q = %g, variance-matched, zhang_t8_2 parameters"), q),
+    zhang_reference = NULL   # not a replication: no Zhang values to compare against
+  ))
+  setNames(ext, sprintf("ext_qgauss_q%02d", round(10 * qs)))
+}))
 
 DEFAULT_SCENARIO <- "zhang_t8_2"
 
