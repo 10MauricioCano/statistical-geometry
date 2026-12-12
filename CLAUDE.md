@@ -44,6 +44,9 @@ Rscript -e "install.packages(c('ggplot2', 'cluster', 'MASS', 'rmarkdown'))"
 
 # Lint a file
 Rscript -e "lintr::lint('experiments/exp1_distances/R/distances.R')"
+
+# Tests — exp3 q-Gaussian sampler (phase 1b extension, not a Zhang replication; needs qGaussian 0.1.8)
+Rscript experiments/exp3_clustering_univariate_k3/tests/test_ext_qgauss_sampler.R
 ```
 
 ### Python
@@ -61,6 +64,9 @@ python -c "from experiments.exp1_distances.python.distances import fisher_rao_un
 # Run a clustering experiment driver (prints replicated accuracy table, ~seconds)
 python experiments/exp3_clustering_univariate_k3/python/clustering_k3.py
 python experiments/exp4_clustering_bivariate/python/clustering_bivariate.py
+
+# Tests — exp3 q-Gaussian sampler (phase 1b extension, not a Zhang replication)
+python -I experiments/exp3_clustering_univariate_k3/tests/test_ext_qgauss_sampler.py
 ```
 
 There is no test runner, CI config, `.lintr`, or `requirements.txt` in the repo yet. "Tests" are the sanity checks embedded in each experiment's notebook plus the `if __name__ == "__main__"` driver in each `python/*.py` clustering script (which prints a replicated-vs-Zhang accuracy table instead of asserting). R `*.R` files have no equivalent driver — they're function-defs only per the coding standard below; run them via a notebook or `Rscript -e "source(...); <call>"`.
@@ -211,6 +217,8 @@ H2 (single-linkage diagnostic): not triggered: hierarchical rows within 2 SE.
 **Branch**: `exp3-replica-tabla-8-2`  |  Requires: exp2
 
 Same setup as exp2 but k=3; t=100, n=30, 100 replications, seed 42 (argument of `run_replications`). Two scenarios share the same code (`R/scenarios.R`, `python/scenarios.py`): `zhang_t8_2` (default) = Zhang Table 8.2 (Ch. 8.2, p. 41): (μ,σ) = (1,1), (1.5,1.5), (2,1); `ext_mu123` = own extension, NOT a Zhang replication: (1,1.0), (2,1.5), (3,2.0). Zhang's reference values live in the `zhang_reference` field of `zhang_t8_2`.
+
+**Required packages (exp3)**: those of the Coding Standards, plus R `qGaussian` (0.1.8), only for the `ext_qgauss_*` scenarios.
 
 **Accuracy — `zhang_t8_2` vs Zhang Table 8.2 (seed 42, 100 reps; H6)**:
 

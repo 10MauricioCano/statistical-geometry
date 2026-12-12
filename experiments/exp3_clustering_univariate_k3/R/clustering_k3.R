@@ -107,14 +107,16 @@ run_replications <- function(mu_list    = SCENARIOS[[DEFAULT_SCENARIO]]$mu_list,
                               sigma_list = SCENARIOS[[DEFAULT_SCENARIO]]$sigma_list,
                               k = 3L, t = 100L, n = 30L, n_rep = 100L,
                               hclust_method = "complete", seed = 42L,
-                              km_eu_nstart_diag = NULL) {
+                              km_eu_nstart_diag = NULL,
+                              family = "normal", q = NULL) {
   stopifnot(length(mu_list) == k, length(sigma_list) == k,
             is.null(km_eu_nstart_diag) || km_eu_nstart_diag >= 1)
   set.seed(seed)
   results <- vector("list", n_rep)
 
   for (r in seq_len(n_rep)) {
-    dat         <- generate_dataset(mu_list, sigma_list, t = t, n = n)
+    dat         <- generate_dataset(mu_list, sigma_list, t = t, n = n,
+                                    family = family, q = q)
     true_labels <- dat$cluster
 
     fr_dist <- fisher_rao_dist_matrix(dat)

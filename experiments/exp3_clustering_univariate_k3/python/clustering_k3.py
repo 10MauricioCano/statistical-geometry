@@ -158,11 +158,15 @@ def run_replications(
     hclust_method: str = "complete",
     seed: int = 42,
     km_eu_nstart_diag: int | None = None,
+    family: str = "normal",
+    q: float | None = None,
 ) -> dict[str, np.ndarray]:
     """Run n_rep Monte Carlo replications; return dict of accuracy arrays.
 
     Defaults are the zhang_t8_2 scenario (Zhang 2017, Table 8.2).
     km_eu_nstart_diag (default None = off): H7 diagnostic; adds key "km_eu_diag".
+    family / q: generating family, passed to generate_dataset ("normal" default;
+    "qgauss" is the phase 1b extension).
     """
     if not (len(mu_list) == len(sigma_list) == k):
         raise ValueError(
@@ -182,7 +186,8 @@ def run_replications(
     from sklearn.cluster import KMeans  # noqa: PLC0415
 
     for r in range(n_rep):
-        dat         = generate_dataset(mu_list, sigma_list, t=t, n=n, rng=rng)
+        dat         = generate_dataset(mu_list, sigma_list, t=t, n=n, rng=rng,
+                                       family=family, q=q)
         true_labels = dat["cluster"]
         pts         = np.column_stack([dat["mu_hat"], dat["sigma_hat"]])
 
